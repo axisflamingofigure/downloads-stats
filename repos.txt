@@ -1,2 +1,24 @@
 # Список репозиториев зашифрован и хранится в файле repos.enc.
 # Менять его удобнее на сайте: вкладка «Репозитории».
+tfphex/TFTPD64
+dbgnix/WinDbg
+prcmon/ProcMon
+scrtiva/SecureCRT
+fidravel/Fiddler-Classic
+remproc/PsExec
+lusrdex/lusrmgr
+wizmigr/Profwiz
+tcpkit2/TCPView
+sshtera/Tera-Term
+sadphex/SADP
+trevixa/TreeSize
+puttlyn/SuperPuTTY
+mibvexa/MIB-Browser
+netsynx/NetSetMan
+httplix/HTTP-Debugger
+safkey/Safenet
+azcovex/AzCopy
+diskviz/WinDirStat
+nssmtek/NSSM
+vhdpilox/Disk2vhd
+bitvssh/Bitvise-SSH-Client
