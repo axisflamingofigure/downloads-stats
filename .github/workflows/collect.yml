@@ -1,0 +1,42 @@
+name: Collect
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+  push:
+    paths: ["repos.txt", "repos.enc"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Collect download counts
+        run: python collect.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATS_PASSWORD: ${{ secrets.STATS_PASSWORD }}
+          STATS_PASSWORD_OLD: ${{ secrets.STATS_PASSWORD_OLD }}
+      - name: Commit history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data repos.txt repos.enc
+          if ! git diff --cached --quiet; then
+            git commit -m "data: update downloads [skip ci]"
+            git pull --rebase --autostash
+            git push
+          fi
