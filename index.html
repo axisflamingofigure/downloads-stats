@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Статистика релизов</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232aa0a4'/%3E%3Cpath d='M16 7v13M10 15l6 6 6-6M9 25h14' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("rs.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="#/overview"><span class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><span><b>Статистика релизов</b><small>Скачивания по дням</small></span></a>
+  <nav class="nav" id="nav"></nav>
+  <div class="tools"><select id="listsel" aria-label="Список" style="display:none"></select>
+    <a class="iconbtn" id="codelink" target="_blank" rel="noopener" aria-label="Репозиторий сайта"><svg class="i" viewBox="0 0 24 24"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4"/></svg></a>
+    <button class="iconbtn" id="themebtn" aria-label="Тема"></button></div>
+</div></header>
+<main id="app"><div class="empty">Загрузка…</div></main>
+<div class="lock"><form id="lockf"><div class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <h2 style="margin:0">Статистика закрыта паролем</h2><p class="mut small" style="margin:6px 0 0">Введите пароль, данные расшифруются прямо в вашем браузере.</p>
+  <input type="password" id="lockpw" placeholder="Пароль" autocomplete="current-password">
+  <label class="small mut" style="display:flex;gap:6px;justify-content:center;margin-bottom:10px"><input type="checkbox" id="lockrem"> Запомнить на этом устройстве</label>
+  <div class="err" id="lockerr"></div><button class="btn primary" id="lockbtn" style="width:100%;justify-content:center">Открыть</button></form></div>
+<script src="assets/core.js"></script>
+<script src="assets/charts.js"></script>
+<script src="assets/views.js"></script>
+<script>boot();</script>
+</body>
+</html>

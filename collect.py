@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Раз в час снимает число скачиваний релизов и копит историю в data/history.json (или .enc).
+
+Что отслеживать, задаётся в repos.txt (или repos.enc, если включён пароль):
+    [Название списка]        начало списка (до первого заголовка список «Мои репозитории»)
+    user: логин              все репозитории пользователя (кроме форков) с файлами в релизах
+    owner/repo               отдельный репозиторий
+    skip: owner/repo         не отслеживать
+Строки с # игнорируются.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+
+API = os.environ.get("GH_API", "https://api.github.com")
+DEFAULT_LIST = "Мои репозитории"
+KEEP_HOURLY = 120 * 86400     # почасовые точки хранятся 120 суток, дальше по одной в сутки
+FILE_GAP = 20 * 3600          # данные по файлам снимаем не чаще раза в ~сутки
+FILE_MAX = 1000               # максимум снимков по файлам на репозиторий
+ITER = 200000
+PLAIN = os.path.join("data", "history.json")
+ENC = os.path.join("data", "history.enc")
+REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
+USER_RE = re.compile(r"^[\w.-]+$")
+PLACEHOLDER = ("# Список репозиториев зашифрован и хранится в файле repos.enc.\n"
+               "# Менять его удобнее на сайте: вкладка «Репозитории».\n")
+
+
+# ---------- шифрование ----------
+def _key(password, salt, it):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, it, 32)
+
+
+def encrypt_text(text, password):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    raw = text.encode("utf-8")
+    z = 0
+    if len(raw) > 256:
+        raw, z = zlib.compress(raw, 9), 1
+    salt, nonce = os.urandom(16), os.urandom(12)
+    ct = AESGCM(_key(password, salt, ITER)).encrypt(nonce, raw, None)
+    b = lambda x: base64.b64encode(x).decode()
+    return json.dumps({"v": 1, "i": ITER, "s": b(salt), "n": b(nonce), "z": z, "c": b(ct)})
+
+
+def decrypt_text(blob, password):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    e = json.loads(blob)
+    d = base64.b64decode
+    raw = AESGCM(_key(password, d(e["s"]), e["i"])).decrypt(d(e["n"]), d(e["c"]), None)
+    if e.get("z"):
+        raw = zlib.decompress(raw)
+    return raw.decode("utf-8")
+
+
+def decrypt_any(blob, password):
+    """Пробует текущий пароль, затем STATS_PASSWORD_OLD (для смены пароля)."""
+    try:
+        return decrypt_text(blob, password), False
+    except Exception:
+        oldpw = os.environ.get("STATS_PASSWORD_OLD", "").strip()
+        if oldpw:
+            return decrypt_text(blob, oldpw), True
+        raise
+
+
+# ---------- конфиг ----------
+def norm_repo(tok):
+    t = re.sub(r"^(https?://)?(www\.)?github\.com/", "", tok.strip().rstrip("/"), flags=re.I)
+    parts = t.split("/")
+    if len(parts) < 2:
+        return None
+    name = parts[1][:-4] if parts[1].endswith(".git") else parts[1]
+    repo = f"{parts[0]}/{name}"
+    return repo if REPO_RE.match(repo) else None
+
+
+def parse_config(text):
+    """-> {имя списка: {"users":[], "repos":[], "skip":set()}} (порядок сохраняется)"""
+    lists, cur = {}, None
+
+    def get(name):
+        if name not in lists:
+            lists[name] = {"users": [], "repos": [], "skip": set()}
+        return lists[name]
+
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        m = re.match(r"^\[(.+)\]$", line)
+        if m:
+            cur = get(m.group(1).strip())
+            continue
+        if cur is None:
+            cur = get(DEFAULT_LIST)
+        m = re.match(r"^(users?|skip)\s*:\s*(.*)$", line, re.I)
+        if m:
+            kind = m.group(1).lower()
+            for tok in re.split(r"[\s,;]+", m.group(2)):
+                if not tok:
+                    continue
+                if kind == "skip":
+                    r = norm_repo(tok)
+                    if r:
+                        cur["skip"].add(r.lower())
+                else:
+                    u = re.sub(r"^(https?://)?(www\.)?github\.com/", "", tok, flags=re.I).strip("/")
+                    if USER_RE.match(u) and u.lower() not in {x.lower() for x in cur["users"]}:
+                        cur["users"].append(u)
+            continue
+        for tok in re.split(r"[\s,;]+", line):
+            r = norm_repo(tok)
+            if r and r.lower() not in {x.lower() for x in cur["repos"]}:
+                cur["repos"].append(r)
+    return lists
+
+
+def has_active_lines(text):
+    return any(l.split("#", 1)[0].strip() for l in text.splitlines())
+
+
+# ---------- GitHub ----------
+def request(url, token):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "gh-downloads-collector"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        body = json.load(resp)
+        link = resp.headers.get("Link", "")
+    nxt = None
+    for part in link.split(","):
+        if 'rel="next"' in part:
+            nxt = part[part.find("<") + 1:part.find(">")]
+    return body, nxt
+
+
+def fetch_all(url, token):
+    items = []
+    while url:
+        body, url = request(url, token)
+        items.extend(body)
+    return items
+
+
+def iso_ts(s):
+    try:
+        return int(time.mktime(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))) - time.timezone
+    except Exception:
+        return None
+
+
+def fetch_repo(repo, token):
+    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}})"""
+    total, cur, rl = 0, {}, {}
+    for rel in fetch_all(f"{API}/repos/{repo}/releases?per_page=100", token):
+        tag = rel.get("tag_name") or str(rel.get("id"))
+        rl[tag] = {"t": iso_ts(rel.get("published_at") or rel.get("created_at") or ""),
+                   "n": rel.get("name") or tag}
+        for a in rel.get("assets", []):
+            total += a["download_count"]
+            cur.setdefault(tag, {})[a["name"]] = a["download_count"]
+    return total, cur, rl
+
+
+def discover(user, token):
+    items = fetch_all(f"{API}/users/{user}/repos?per_page=100&type=owner", token)
+    return [r["full_name"] for r in items if not r.get("fork")]
+
+
+# ---------- история ----------
+def thin(snaps, now):
+    """Старше KEEP_HOURLY: оставляем по одной точке (последней) за сутки UTC."""
+    out, last_day = [], None
+    old = [s for s in snaps if now - s[0] > KEEP_HOURLY]
+    new = [s for s in snaps if now - s[0] <= KEEP_HOURLY]
+    for s in old:
+        day = s[0] // 86400
+        if out and last_day == day:
+            out[-1] = s
+        else:
+            out.append(s)
+            last_day = day
+    return out + new
+
+
+def update_files(rec, cur, rl, now):
+    rec["rl"] = rl
+    rec["cur"] = cur
+    rec["ct"] = now
+    pt = rec.setdefault("pt", [])
+    f = rec.setdefault("f", {})
+    if pt and now - pt[-1] < FILE_GAP:
+        return
+    pt.append(now)
+    n = len(pt) - 1
+    for tag, assets in cur.items():
+        for name, cnt in assets.items():
+            e = f.setdefault(tag, {}).setdefault(name, {"o": n, "c": []})
+            e["c"].extend([None] * (n - e["o"] - len(e["c"])))
+            e["c"].append(cnt)
+    if len(pt) > FILE_MAX:
+        k = len(pt) - FILE_MAX
+        del pt[:k]
+        for tag in list(f):
+            for name in list(f[tag]):
+                e = f[tag][name]
+                e["o"] -= k
+                if e["o"] < 0:
+                    e["c"] = e["c"][-e["o"]:]
+                    e["o"] = 0
+                if not e["c"]:
+                    del f[tag][name]
+            if not f[tag]:
+                del f[tag]
+
+
+def migrate(old):
+    """v1 ({"repos": {name: [[ts,total]]}}) -> v2"""
+    if old.get("v") == 2:
+        return old
+    repos = {k: {"s": v} for k, v in old.get("repos", {}).items() if isinstance(v, list)}
+    return {"v": 2, "updated": old.get("updated", 0), "lists": {}, "repos": repos, "archive": {}}
+
+
+def main():
+    password = os.environ.get("STATS_PASSWORD", "").strip()
+    os.makedirs("data", exist_ok=True)
+
+    # --- конфиг ---
+    text = ""
+    if os.path.exists("repos.txt"):
+        with open("repos.txt", encoding="utf-8") as f:
+            text = f.read()
+    if password:
+        if has_active_lines(text):
+            with open("repos.enc", "w", encoding="utf-8") as f:
+                f.write(encrypt_text(text, password))
+            with open("repos.txt", "w", encoding="utf-8") as f:
+                f.write(PLACEHOLDER)
+        elif os.path.exists("repos.enc"):
+            try:
+                with open("repos.enc", encoding="utf-8") as f:
+                    text, used_old = decrypt_any(f.read(), password)
+                if used_old:      # смена пароля: перешифровываем список
+                    with open("repos.enc", "w", encoding="utf-8") as f:
+                        f.write(encrypt_text(text, password))
+            except Exception:
+                sys.exit("Не удалось расшифровать repos.enc: пароль в секрете STATS_PASSWORD не подходит")
+    cfg = parse_config(text)
+    if not any(l["users"] or l["repos"] for l in cfg.values()):
+        sys.exit("Список пуст: впишите в repos.txt строку «user: ваш_логин» или owner/repo")
+
+    # --- старая история ---
+    old = {}
+    try:
+        if os.path.exists(ENC) and password:
+            with open(ENC, encoding="utf-8") as f:
+                old = json.loads(decrypt_any(f.read(), password)[0])
+        elif os.path.exists(ENC):
+            sys.exit("Найден data/history.enc, но секрет STATS_PASSWORD не задан")
+        elif os.path.exists(PLAIN):
+            with open(PLAIN, encoding="utf-8") as f:
+                old = json.load(f)
+    except SystemExit:
+        raise
+    except Exception as e:
+        sys.exit(f"Не удалось прочитать историю (неверный пароль?): {e}")
+    old = migrate(old) if old else {"v": 2, "lists": {}, "repos": {}, "archive": {}}
+    old.setdefault("archive", {})
+    old_low = {k.lower(): k for k in old["repos"]}
+
+    token = os.environ.get("GITHUB_TOKEN")
+    now = int(time.time())
+
+    # --- цели по спискам ---
+    lists, targets = {}, {}   # targets: lower -> (repo, обязательный)
+    for lname, c in cfg.items():
+        members = []
+
+        def add(r, required):
+            if r.lower() in c["skip"] or any(r.lower() == m.lower() for m in members):
+                return
+            members.append(r)
+            if r.lower() not in targets or required:
+                targets[r.lower()] = (r, required)
+
+        for r in c["repos"]:
+            add(r, True)
+        for u in c["users"]:
+            try:
+                found = discover(u, token)
+            except Exception as e:
+                print(f"WARN не удалось получить репозитории {u}: {e}", file=sys.stderr)
+                found = [k for k in old["repos"] if k.split("/")[0].lower() == u.lower()]
+            for r in found:
+                add(r, False)
+        lists[lname] = members
+
+    def job(item):
+        repo, _ = item
+        try:
+            return repo, fetch_repo(repo, token), None
+        except Exception as e:
+            return repo, None, str(e)
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        results = list(ex.map(job, targets.values()))
+
+    repos, ok, errors = {}, 0, 0
+    archive = old["archive"]
+    arch_low = {k.lower(): k for k in archive}
+    for repo, data, err in results:
+        required = targets[repo.lower()][1]
+        key = old_low.get(repo.lower())
+        rec = old["repos"].get(key) if key else None
+        if rec is None and repo.lower() in arch_low:      # вернули репозиторий: достаём из архива
+            rec = archive.pop(arch_low[repo.lower()])
+        rec = rec or {"s": []}
+        if err:
+            errors += 1
+            print(f"WARN {repo}: {err}", file=sys.stderr)
+        else:
+            ok += 1
+            total, cur, rl = data
+            if cur or required or rec["s"]:
+                rec["s"].append([now, total])
+                update_files(rec, cur, rl, now)
+        rec["s"] = thin(rec["s"], now)
+        if rec["s"]:
+            repos[repo] = rec
+    # убранные из списков -> архив
+    for k, rec in old["repos"].items():
+        if k.lower() not in {r.lower() for r in repos}:
+            archive[k] = rec
+    for k in list(archive):
+        if k.lower() in {r.lower() for r in repos}:
+            del archive[k]
+    for lname in lists:
+        lists[lname] = [r for r in lists[lname] if r in repos]
+
+    out = {"v": 2, "updated": now, "lists": lists, "repos": repos, "archive": archive}
+    blob = json.dumps(out, separators=(",", ":"), ensure_ascii=False)
+    if password:
+        with open(ENC, "w", encoding="utf-8") as f:
+            f.write(encrypt_text(blob, password))
+        if os.path.exists(PLAIN):
+            os.remove(PLAIN)
+    else:
+        with open(PLAIN, "w", encoding="utf-8") as f:
+            f.write(blob)
+    print(f"OK: обновлено {ok}, ошибок {errors}, репозиториев {len(repos)}, списков {len(lists)}")
+    if ok == 0:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
