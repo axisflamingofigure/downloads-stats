@@ -134,7 +134,7 @@ async function fetchText(path) {
   if (site) urls.push(`https://raw.githubusercontent.com/${site}/main/${path}?t=${Date.now()}`);
   urls.push(`${path}?t=${Date.now()}`);
   for (const u of urls) {
-    try { const r = await fetch(u, { cache: "no-store" }); if (r.ok) return await r.text(); } catch (e) { }
+    try { const r = await fetch(u, { cache: "no-store" }); if (r.ok) { const t = await r.text(); if (!/^\s*</.test(t)) return t; } } catch (e) { }
   }
   return null;
 }

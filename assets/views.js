@@ -49,9 +49,18 @@ function download(name, text, type = "text/plain") {
 }
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function noData() {
-  return `<div class="panel empty"><div class="tile t-blue" style="margin:0 auto 12px">${icon("download")}</div><h2 style="margin:0">Данных пока нет</h2>
-  <p>Робот ещё не сделал первый сбор. Откройте вкладку Actions в вашем репозитории → Collect → Run workflow.<br>Через минуту обновите эту страницу.</p></div>`;
+  const site = detectSite();
+  return `<div class="panel" style="max-width:640px;margin:30px auto"><div class="tile t-blue" style="margin-bottom:12px">${icon("download")}</div><h2 style="margin:0 0 6px">Данных пока нет</h2>
+  <p class="mut" style="margin-top:0">Сайт берёт данные из вашего репозитория на GitHub: файл <b>data/history.json</b> (или <b>history.enc</b>) создаёт робот. Если сайт размещён не на GitHub Pages (например, на Netlify), укажите, откуда брать данные.</p>
+  <div class="field"><label>Репозиторий с данными (владелец/название)</label><input type="text" id="siterepo" placeholder="ваш_логин/downloads-stats" value="${esc(S.site || site)}"><span class="mut small">Репозиторий должен быть публичным, ветка main.</span></div>
+  <div class="row"><button class="btn primary" data-act="setsite">Подключить и загрузить</button></div>
+  <p class="mut small" style="margin-bottom:0">Если репозиторий указан верно, а данных нет: во вкладке Actions репозитория запустите Collect → Run workflow и обновите страницу через минуту.</p></div>`;
 }
+A.setsite = () => {
+  const v = $("#siterepo").value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(v)) return toast("Формат: владелец/название");
+  LS.set("rs.site", v); location.reload();
+};
 
 /* ===== сохранение списка ===== */
 async function persist(okMsg) {
@@ -422,7 +431,7 @@ A.sadd = async el => {
 
 /* ===== НАСТРОЙКИ ===== */
 function vSettings() {
-  const site = detectSite(), d = S.data, nrep = Object.keys(d.repos).length, nsn = Object.values(d.repos).reduce((a, r) => a + r.s.length, 0);
+  const site = detectSite(), d = S.data || { repos: {}, archive: {} }, nrep = Object.keys(d.repos).length, nsn = Object.values(d.repos).reduce((a, r) => a + r.s.length, 0);
   const first = Math.min(...Object.values(d.repos).map(r => r.s.length ? r.s[0][0] : Infinity));
   const access = panel(`${icon("key")} Доступ и сохранение`, `<p class="mut small" style="margin-top:0">Чтобы сайт сам сохранял списки, ему нужен токен GitHub с правом записи <b>только в репозиторий этого сайта</b>. Токен хранится только в этом браузере.</p>
    <div class="field"><label>Репозиторий сайта (владелец/название)</label><input type="text" id="siterepo" placeholder="${esc(site || "ваш_логин/downloads-stats")}" value="${esc(S.site)}"><span class="mut small">${site ? `Сейчас: ${esc(site)}` : "Определяется сам на github.io; здесь нужно указать вручную"}</span></div>
@@ -457,10 +466,10 @@ function renderTop() {
 function render() {
   Charts.reset();
   const app = $("#app"), sy = window.scrollY;
-  if (!S.data) { app.innerHTML = ""; return; }
   renderTop();
+  if (!S.data && S.tab !== "settings") { app.innerHTML = noData(); return; }
   const v = VIEWS[S.tab] || VIEWS.overview;
-  app.innerHTML = v[0]() + `<div class="foot">Данные обновлены ${esc(ago(S.ref))} · ${esc(fTime(S.ref))}</div>`;
+  app.innerHTML = v[0]() + (S.data ? `<div class="foot">Данные обновлены ${esc(ago(S.ref))} · ${esc(fTime(S.ref))}</div>` : "");
   if (v[1]) v[1]();
   window.scrollTo(0, sy);
 }
@@ -494,9 +503,12 @@ async function afterUnlock() {
   route();
 }
 async function boot() {
+  try { await boot2(); } catch (e) { $("#app").innerHTML = `<div class="panel"><h2 style="margin-top:0">Не удалось запустить сайт</h2><p class="mut">${esc(e && e.message || e)}</p>${noData()}</div>`; document.body.classList.remove("locked"); }
+}
+async function boot2() {
   S.nowS = Date.now() / 1000;
   const st = await loadData();
-  if (st === "none") { $("#app").innerHTML = noData(); renderTop(); return; }
+  if (st === "none") { route(); return; }
   if (st === "enc") {
     document.body.classList.add("locked");
     const saved = LS.get("rs.pw");
