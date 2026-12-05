@@ -2,14 +2,14 @@
 /* ===== инфраструктура ===== */
 const TABS = [
   { id: "overview", name: "Обзор", icon: "home" }, { id: "repos", name: "Репозитории", icon: "list" },
-  { id: "trends", name: "Тренды", icon: "trend" }, { id: "analytics", name: "Аналитика", icon: "chart" },
+  { id: "trends", name: "Тренды", icon: "trend" }, { id: "analytics", name: "Аналитика", icon: "chart" }, { id: "calendar", name: "Календарь", icon: "cal" },
   { id: "releases", name: "Релизы", icon: "tag" }, { id: "search", name: "Поиск", icon: "search" },
   { id: "settings", name: "Настройки", icon: "sliders" }
 ];
 const V = {
   ov: { range: 30 }, rp: { q: "", k: "today", dir: -1 },
   an: { metric: "dl", range: 28, from: "", to: "", cmp: true, cum: false, split: false },
-  rl: { repo: null, tag: null }, se: { q: "", res: null, live: null, err: "", busy: false }
+  rl: { repo: null, tag: null }, cal: { y: null, m: null, sel: null }, se: { q: "", res: null, live: null, err: "", busy: false }
 };
 const A = {};
 const panel = (title, body, head = "") => `<section class="panel"><div class="ph"><h2>${title}</h2><span class="sp"></span>${head}</div>${body}</section>`;
@@ -338,6 +338,39 @@ A.metric = el => { V.an.metric = el.dataset.v; render(); };
 A.anrange = el => { const v = el.dataset.v; V.an.range = v === "custom" ? "custom" : +v; if (v === "custom" && !V.an.from) { const t = new Date(); V.an.to = iso(t); t.setDate(t.getDate() - 27); V.an.from = iso(t); } render(); };
 A.applyrange = () => { V.an.from = $("#anfrom").value; V.an.to = $("#anto").value; render(); };
 
+
+/* ===== КАЛЕНДАРЬ ===== */
+function vCalendar() {
+  const all = activeRepos(); if (!all.length) return noData();
+  const names = S.scope && rec(S.scope) ? [S.scope] : all, c = V.cal, now = new Date(S.nowS * 1000);
+  if (c.y == null) { c.y = now.getFullYear(); c.m = now.getMonth(); }
+  const first = new Date(c.y, c.m, 1), dim = new Date(c.y, c.m + 1, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const cells = [], vals = [];
+  for (let d = 1; d <= dim; d++) {
+    const ts = new Date(c.y, c.m, d, 12).getTime() / 1000, future = ts > S.nowS + 12 * 3600 && new Date(c.y, c.m, d) > new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const j = future ? null : dayIndexOf(ts), v = j == null ? null : dayTotal(names, j);
+    const ap = j != null && names.some(r => dd(r, j) && dd(r, j).ap);
+    cells.push({ d, j, v, ap, today: j === 0 }); if (v != null) vals.push(v);
+  }
+  const mx = Math.max(1, ...vals), sum = vals.reduce((a, b) => a + b, 0), best = vals.length ? Math.max(...vals) : null;
+  const bestDay = best != null ? cells.find(x => x.v === best).d : null;
+  const title = first.toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+  const sel = c.sel != null ? c.sel : (cells.some(x => x.today) ? 0 : null);
+  const grid = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map(w => `<div class="cw">${w}</div>`).join("") + '<div class="cd off"></div>'.repeat(lead) +
+    cells.map(x => `<div class="cd ${x.today ? "today" : ""} ${sel != null && x.j === sel ? "sel" : ""} ${x.v == null ? "off" : ""}" ${x.j != null ? `data-act="calday" data-j="${x.j}"` : ""} style="${x.v != null ? `background:color-mix(in srgb,var(--blue) ${Math.round(x.v / mx * 55)}%,var(--card2))` : ""}"><span class="n">${x.d}</span><b>${x.v == null ? (x.j == null ? "" : "—") : (x.ap ? "~" : "") + fmt(x.v)}</b></div>`).join("");
+  let detail = "";
+  if (sel != null) {
+    const rows = names.map(r => ({ r, d: dd(r, sel) })).filter(x => x.d).sort((a, b) => b.d.v - a.d.v);
+    detail = panel(esc(fDayFull(dayDate(sel))), rows.length ? `<div class="scroll"><table><tbody>${rows.map(x => `<tr><td class="name">${repoLink(x.r)}</td><td><b>${x.d.ap ? "~" : ""}${fmt(x.d.v)}</b></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">За этот день нет данных</div>');
+  }
+  const scopeSel = `<select data-chg="scope"><option value="">Все репозитории списка</option>${all.map(r => `<option value="${esc(r)}" ${S.scope === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`;
+  return panel(`${icon("cal")} ${esc(title)}`, `<div class="toolbar">${scopeSel}<span class="sp"></span><button class="btn sm" data-act="calnav" data-v="-1">←</button><button class="btn sm" data-act="calnav" data-v="0">Сегодня</button><button class="btn sm" data-act="calnav" data-v="1">→</button></div>
+    <div class="metrics" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px"><div class="metric" style="cursor:default"><small>За месяц</small><b>${fmt(sum)}</b></div><div class="metric" style="cursor:default"><small>В среднем в день</small><b>${vals.length ? fmt1(sum / vals.length) : "—"}</b></div><div class="metric" style="cursor:default"><small>Лучший день</small><b>${best != null ? fmt(best) : "—"}</b><span>${bestDay ? bestDay + " " + first.toLocaleDateString("ru-RU", { month: "short" }) : ""}</span></div></div>
+    <div class="cal">${grid}</div><p class="mut small" style="margin:10px 0 0">Цвет клетки тем насыщеннее, чем больше скачали. «~» значит, что часть замеров за день пропущена. Нажмите на день, чтобы увидеть разбивку по репозиториям.</p>`) + detail;
+}
+A.calnav = el => { const v = +el.dataset.v, c = V.cal; if (v === 0) { c.y = c.m = null; c.sel = null; } else { const d = new Date(c.y, c.m + v, 1); c.y = d.getFullYear(); c.m = d.getMonth(); c.sel = null; } render(); };
+A.calday = el => { V.cal.sel = +el.dataset.j; render(); };
+
 /* ===== РЕЛИЗЫ ===== */
 function first7(R, tag, t) {
   const ts = tagSeries(R, tag);
@@ -455,7 +488,7 @@ A.backup = () => download(`backup-${iso(new Date())}.json`, JSON.stringify(S.dat
 function setTheme(t) { document.documentElement.dataset.theme = t; LS.set("rs.theme", t); renderTop(); render(); }
 
 /* ===== каркас, события, запуск ===== */
-const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], releases: [vReleases, aReleases], search: [vSearch, null], settings: [vSettings, null] };
+const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], calendar: [vCalendar, null], releases: [vReleases, aReleases], search: [vSearch, null], settings: [vSettings, null] };
 function renderTop() {
   $("#nav").innerHTML = TABS.map(t => `<a href="#/${t.id}" title="${t.name}" class="${t.id === S.tab ? "on" : ""}">${icon(t.icon)}<span>${t.name}</span></a>`).join("");
   const sel = $("#listsel");
