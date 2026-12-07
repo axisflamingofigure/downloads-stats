@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Раз в час снимает число скачиваний релизов и копит историю в data/history.json (или .enc).
+"""Каждые 10 минут снимает число скачиваний релизов и копит историю в data/history.json (или .enc).
 
 Что отслеживать, задаётся в repos.txt (или repos.enc, если включён пароль):
     [Название списка]        начало списка (до первого заголовка список «Мои репозитории»)
@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 API = os.environ.get("GH_API", "https://api.github.com")
 DEFAULT_LIST = "Мои репозитории"
+KEEP_FINE = 7 * 86400         # все замеры хранятся 7 суток, дальше по одному в час
 KEEP_HOURLY = 120 * 86400     # почасовые точки хранятся 120 суток, дальше по одной в сутки
 FILE_GAP = 20 * 3600          # данные по файлам снимаем не чаще раза в ~сутки
 FILE_MAX = 1000               # максимум снимков по файлам на репозиторий
@@ -159,8 +160,8 @@ def iso_ts(s):
 
 
 def fetch_repo(repo, token):
-    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}})"""
-    total, cur, rl = 0, {}, {}
+    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}}, aid{id:count})"""
+    total, cur, rl, aid = 0, {}, {}, {}
     for rel in fetch_all(f"{API}/repos/{repo}/releases?per_page=100", token):
         tag = rel.get("tag_name") or str(rel.get("id"))
         rl[tag] = {"t": iso_ts(rel.get("published_at") or rel.get("created_at") or ""),
@@ -168,7 +169,9 @@ def fetch_repo(repo, token):
         for a in rel.get("assets", []):
             total += a["download_count"]
             cur.setdefault(tag, {})[a["name"]] = a["download_count"]
-    return total, cur, rl
+            if a.get("id") is not None:
+                aid[str(a["id"])] = a["download_count"]
+    return total, cur, rl, aid
 
 
 def discover(user, token):
@@ -178,18 +181,35 @@ def discover(user, token):
 
 # ---------- история ----------
 def thin(snaps, now):
-    """Старше KEEP_HOURLY: оставляем по одной точке (последней) за сутки UTC."""
-    out, last_day = [], None
-    old = [s for s in snaps if now - s[0] > KEEP_HOURLY]
-    new = [s for s in snaps if now - s[0] <= KEEP_HOURLY]
-    for s in old:
-        day = s[0] // 86400
-        if out and last_day == day:
+    """Свежие (до 7 суток) — все замеры; до 120 суток — по одному (последнему) в час; старше — по одному в сутки."""
+    out = []
+    for s in snaps:
+        age = now - s[0]
+        if age <= KEEP_FINE:
+            out.append(s)
+            continue
+        step = 3600 if age <= KEEP_HOURLY else 86400
+        if out and out[-1][0] // step == s[0] // step and now - out[-1][0] > KEEP_FINE:
             out[-1] = s
         else:
             out.append(s)
-            last_day = day
-    return out + new
+    return out
+
+
+def next_total(rec, total, aid):
+    """Накопительный счётчик: растёт на приращения по каждому файлу, поэтому замена или удаление
+    файла (счётчик сбрасывается) не уменьшает сумму и не стирает скачивания."""
+    s = rec["s"]
+    if not s:
+        return total
+    prev = rec.get("aid")
+    if prev is None:                      # данные старого формата: считаем по общей сумме
+        return s[-1][1] + max(0, total - s[-1][1])
+    inc = 0
+    for k, c in aid.items():
+        p = prev.get(k)
+        inc += c - p if p is not None and c >= p else c
+    return s[-1][1] + inc
 
 
 def update_files(rec, cur, rl, now):
@@ -330,9 +350,10 @@ def main():
             print(f"WARN {repo}: {err}", file=sys.stderr)
         else:
             ok += 1
-            total, cur, rl = data
+            total, cur, rl, aid = data
             if cur or required or rec["s"]:
-                rec["s"].append([now, total])
+                rec["s"].append([now, next_total(rec, total, aid)])
+                rec["aid"] = aid
                 update_files(rec, cur, rl, now)
         rec["s"] = thin(rec["s"], now)
         if rec["s"]:

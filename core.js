@@ -357,7 +357,10 @@ async function liveRefresh(force) {
   for (let i = 0; i < names.length && !limited; i += 4) {
     await Promise.all(names.slice(i, i + 4).map(async r => {
       try {
-        const t = await liveTotal(r), sn = S.data.repos[r].s, last = sn[sn.length - 1];
+        let t = await liveTotal(r); const rc = S.data.repos[r], sn = rc.s, last = sn[sn.length - 1];
+        S.liveBase = S.liveBase || {};
+        if (!S.liveBase[r] && rc.cur) S.liveBase[r] = { cum: last[1], raw: Object.values(rc.cur).reduce((a, m) => a + Object.values(m).reduce((x, y) => x + y, 0), 0) };
+        const lb = S.liveBase[r]; if (lb) t = lb.cum + Math.max(0, t - lb.raw);   // накопительный счёт, как у бота
         if (now - last[0] > 30) sn.push([now, t]); else last[1] = t;
         okc++;
       } catch (e) { if (e.message === "limit") limited = true; }

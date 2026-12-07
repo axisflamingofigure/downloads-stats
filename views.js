@@ -276,7 +276,7 @@ function feedTable(ev, withDay) {
   const span = e => { const m = Math.round((e.t - e.from) / 60); return m < 90 ? `за ${m} мин` : m < 2880 ? `за ${Math.round(m / 60)} ч` : `за ${Math.round(m / 1440)} дн`; };
   return `<div class="scroll"><table><tbody>${ev.map(e => `<tr><td style="width:${withDay ? 118 : 60}px"><b>${withDay ? esc(new Date(e.t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })) + ", " : ""}${tm(e.t)}</b></td><td class="name" style="text-align:left">${repoLink(e.r)}</td></tr>`).join("")}</tbody></table></div>`;
 }
-const FEED_NOTE = '<p class="mut small" style="margin:10px 0 0">Время — момент последнего замера, когда счётчик вырос (замеры каждые 30 минут). GitHub не сообщает точное время скачивания.</p>';
+const FEED_NOTE = '<p class="mut small" style="margin:10px 0 0">Время — момент последнего замера, когда счётчик вырос (замеры примерно каждые 10 минут). GitHub не сообщает точное время скачивания.</p>';
 A.feedmore = () => { V.ov.feedAll = !V.ov.feedAll; render(); };
 A.feedrefresh = async () => { const ok = await liveRefresh(true); if (ok) { render(); toast("Обновлено с GitHub"); } else toast("Не удалось обновить, попробуйте позже"); };
 
