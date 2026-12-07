@@ -115,7 +115,7 @@ function vOverview() {
   const table = panel("Таблица по дням", `<div class="scroll"><table><thead><tr><th>День</th>${showCols.map(r => `<th title="${esc(r)}">${esc(rname(r))}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(fDayFull(r.date))}${r.j === 0 ? ' <span class="badge">сегодня</span>' : ""}</td>${showCols.map(n => `<td>${r.per[n] ? (r.per[n].ap ? "~" : "") + fmt(r.per[n].v) : '<span class="mut">—</span>'}</td>`).join("")}<td><b>${r.tot == null ? "—" : (r.ap ? "~" : "") + fmt(r.tot)}</b></td></tr>`).join("")}</tbody></table></div>`,
     `<button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
-  return hero + cards + freshHtml + feedHtml + chart + table + wd;
+  return problemBanner(listRepos()) + hero + cards + freshHtml + feedHtml + chart + table + wd;
 }
 
 
@@ -198,9 +198,10 @@ function repoTableHtml() {
   const x = r => all ? "" : `<button class="x" data-act="rmrepo" data-r="${esc(r)}" title="Убрать из списка">${icon("x")}</button>`;
   if (!rows.length && !pend.length) return `<div class="empty">${V.rp.q ? "Среди добавленных ничего не найдено" : "В этом списке пока пусто. Добавьте репозитории выше."}</div>`;
   return `<div class="scroll"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
-  ${rows.map(o => `<tr><td class="name">${repoLink(o.r)} ${ghLink(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
-  ${pend.map(r => `<tr><td class="name">${esc(r)} <span class="badge hot">ждёт первого сбора</span></td><td colspan="6" class="mut" style="text-align:left">Данные появятся после ближайшего запуска робота (до часа).</td><td>${x(r)}</td></tr>`).join("")}</tbody></table></div>`;
+  ${rows.map(o => `<tr><td class="name">${repoLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
+  ${pend.map(r => `<tr><td class="name">${esc(r)} ${repoProblem(r) ? probBadge(r) : '<span class="badge hot">ждёт первого сбора</span>'}</td><td colspan="6" class="mut" style="text-align:left">${repoProblem(r) ? esc(repoProblem(r).text[0].toUpperCase() + repoProblem(r).text.slice(1)) + ". Проверьте написание или удалите из списка." : "Данные появятся после ближайшего запуска робота (до 10 минут)."}</td><td>${x(r)}</td></tr>`).join("")}</tbody></table></div>`;
 }
+function probBadge(r) { const p = repoProblem(r); return p ? ` <span class="badge" style="background:color-mix(in srgb,var(--red,#e5484d) 20%,transparent);color:var(--red,#e5484d);border-color:transparent" title="${esc(p.text)} (с ${esc(p.since)})">ошибка</span>` : ""; }
 function vRepos() {
   const names = listNames(), cur = curList();
   const chips = `<div class="lists">${names.map(n => `<span class="chip ${n === cur ? "on" : ""}" data-act="pick" data-v="${esc(n)}">${esc(n)} <span class="mut">${listRepos(n).length}</span></span>`).join("")}<span class="chip ${cur === "*" ? "on" : ""}" data-act="pick" data-v="*">Все списки</span></div>`;
@@ -254,6 +255,11 @@ function dayIndexOf(t) { for (let j = 0; j < 1500; j++) if (midnight(j) <= t) re
 
 
 /* ===== лента скачиваний: по замерам счётчика ===== */
+function problemBanner(names) {
+  const bad = names.map(r => [r, repoProblem(r)]).filter(x => x[1]);
+  if (!bad.length) return "";
+  return `<div class="panel" style="border-color:var(--red,#e5484d);margin-bottom:12px"><b style="color:var(--red,#e5484d)">${icon("x")} Проблемы с репозиториями: ${bad.length}</b>${bad.map(([r, p]) => `<div style="margin-top:6px"><a href="https://github.com/${esc(r)}" target="_blank" rel="noopener"><b>${esc(r)}</b></a> — ${esc(p.text)} <span class="mut small">· с ${esc(p.since)}</span></div>`).join("")}<p class="mut small" style="margin:8px 0 0">Статистика по ним больше не обновляется, накопленная история сохранена. Если репозиторий больше не нужен, уберите его в «Репозиториях» или удалите навсегда в «Настройках».</p></div>`;
+}
 function feedEvents(names, t0, t1) {
   const ev = [];
   names.forEach(r => { const s = rec(r).s; for (let i = s.length - 1; i >= 1 && s[i][0] >= t0; i--) { if (s[i][0] >= t1) continue; const d = s[i][1] - s[i - 1][1]; if (d > 0) ev.push({ r, t: s[i][0], from: s[i - 1][0], d }); } });

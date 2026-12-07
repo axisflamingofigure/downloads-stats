@@ -241,6 +241,19 @@ function listRepos(name) {
 function activeRepos() { return listRepos().filter(r => S.data.repos[r]); }
 function pendingRepos() { return listRepos().filter(r => !S.data.repos[r]); }
 const rec = n => S.data.repos[n];
+/* проблемы репозиториев, найденные ботом: удалён, закрыт, заблокирован, пустые релизы */
+function repoProblem(r) {
+  const e = S.data && S.data.errors && (S.data.errors[r] || S.data.errors[Object.keys(S.data.errors).find(k => lc(k) === lc(r)) || ""]);
+  if (!e) return null;
+  const since = new Date(e.t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + ", " + new Date(e.t * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  let text, hard = true;
+  if (e.c === 404) text = "не найден: удалён, переименован или стал приватным";
+  else if (e.c === 451) text = "заблокирован по юридическим причинам";
+  else if (e.c === 403) text = "доступ закрыт или репозиторий заблокирован";
+  else if (e.c === "empty") text = "в релизах не осталось файлов (релизы или файлы удалены)";
+  else { if (e.n < 3) return null; text = "GitHub не отвечает или вернул ошибку" + (typeof e.c === "number" ? " " + e.c : ""); hard = false; }
+  return { text, since, hard, c: e.c };
+}
 const totalOf = n => { const s = rec(n).s; return s.length ? s[s.length - 1][1] : 0; };
 
 /* ===== расчёты ===== */

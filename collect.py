@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -329,13 +330,18 @@ def main():
         repo, _ = item
         try:
             return repo, fetch_repo(repo, token), None
+        except urllib.error.HTTPError as e:
+            if e.code == 403 and e.headers.get("X-RateLimit-Remaining") == "0":
+                return repo, None, {"c": "limit", "m": "лимит запросов GitHub"}
+            return repo, None, {"c": e.code, "m": str(e)}
         except Exception as e:
-            return repo, None, str(e)
+            return repo, None, {"c": "net", "m": str(e)}
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         results = list(ex.map(job, targets.values()))
 
     repos, ok, errors = {}, 0, 0
+    errs, errs_old = {}, old.get("errors", {})
     archive = old["archive"]
     arch_low = {k.lower(): k for k in archive}
     for repo, data, err in results:
@@ -347,10 +353,17 @@ def main():
         rec = rec or {"s": []}
         if err:
             errors += 1
-            print(f"WARN {repo}: {err}", file=sys.stderr)
+            print(f"WARN {repo}: {err['m']}", file=sys.stderr)
+            if err["c"] != "limit":
+                prev = errs_old.get(repo) or errs_old.get(old_low.get(repo.lower(), ""), {})
+                errs[repo] = {"c": err["c"], "t": prev.get("t", now), "l": now, "n": prev.get("n", 0) + 1}
+            elif repo in errs_old:
+                errs[repo] = errs_old[repo]
         else:
             ok += 1
             total, cur, rl, aid = data
+            if not cur and rec["s"] and (rec.get("cur") or errs_old.get(repo, {}).get("c") == "empty"):
+                errs[repo] = {"c": "empty", "t": errs_old.get(repo, {}).get("t", now), "l": now, "n": 1}
             if cur or required or rec["s"]:
                 rec["s"].append([now, next_total(rec, total, aid)])
                 rec["aid"] = aid
@@ -368,7 +381,8 @@ def main():
     for lname in lists:
         lists[lname] = [r for r in lists[lname] if r in repos]
 
-    out = {"v": 2, "updated": now, "lists": lists, "repos": repos, "archive": archive}
+    errs = {k: v for k, v in errs.items() if k.lower() in {r.lower() for r in targets}}
+    out = {"v": 2, "updated": now, "lists": lists, "repos": repos, "archive": archive, "errors": errs}
     blob = json.dumps(out, separators=(",", ":"), ensure_ascii=False)
     if password:
         with open(ENC, "w", encoding="utf-8") as f:
