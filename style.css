@@ -133,3 +133,16 @@ main{padding:12px 16px 80px;max-width:1180px}.top-in{padding:6px 16px;max-width:
 @media(max-width:480px){.nav a span,.nav a:not(.on) span{display:none}.nav a,.nav a.on{flex:1;flex-direction:column;padding:9px 0}.nav a svg{font-size:20px}}
 .metrics[style] .metric{border-bottom-width:0}
 .grid{grid-template-columns:repeat(5,1fr)}@media(max-width:1000px){.grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:820px){.grid{grid-template-columns:repeat(2,1fr)}}
+
+/* статус робота, закрепление, карточка, режим просмотра */
+.botdot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--gray);box-shadow:0 0 0 3px color-mix(in srgb,currentColor 0,transparent);flex:none;align-self:center}
+.botdot.ok{background:var(--green)}.botdot.warn{background:var(--orange)}.botdot.bad{background:var(--red);animation:bd 1.4s infinite}
+@keyframes bd{50%{opacity:.35}}
+.pin{background:none;border:0;color:var(--mut);font-size:16px;line-height:1;padding:0 6px 0 0;cursor:pointer}.pin.on{color:var(--blue)}.pin:hover{color:var(--blue)}
+.pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pcard{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--text);text-decoration:none;min-width:0}
+.pcard:hover{border-color:var(--blue)}.pcard b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .pv{font:700 26px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;margin:6px 0 2px}.pcard .pv small{font-size:12px;font-weight:500;font-family:inherit;color:var(--mut);margin-left:6px}
+tr.rel td{background:var(--card2);border-top:1px solid var(--line)}
+body.ro [data-act=rmrepo],body.ro [data-act=sadd],body.ro [data-act=newlist],body.ro [data-act=renlist],body.ro [data-act=dellist],body.ro #codelink{display:none!important}
+@media(max-width:480px){.botdot{width:9px;height:9px}#robadge{display:none!important}}

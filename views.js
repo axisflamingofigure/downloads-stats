@@ -15,7 +15,8 @@ const A = {};
 const panel = (title, body, head = "") => `<section class="panel"><div class="ph"><h2>${title}</h2><span class="sp"></span>${head}</div>${body}</section>`;
 const seg = (act, items, cur) => `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${l}</button>`).join("")}</div>`;
 const rname = r => r.split("/")[1] || r;
-const repoLink = r => `<a href="#/analytics" data-act="scope" data-r="${esc(r)}" style="color:var(--text);font-weight:600">${esc(r)}</a>`;
+const repoLink = r => `<a href="#" data-act="rcard" data-r="${esc(r)}" style="color:var(--text);font-weight:600" title="Открыть карточку">${esc(r)}</a>`;
+const pinBtn = r => `<button class="pin ${isPin(r) ? "on" : ""}" data-act="pin" data-r="${esc(r)}" title="${isPin(r) ? "Открепить" : "Закрепить"}" aria-label="Закрепить">${isPin(r) ? "★" : "☆"}</button>`;
 const ghLink = r => `<a href="https://github.com/${esc(r)}" target="_blank" rel="noopener" class="mut" title="Открыть на GitHub">${icon("ext")}</a>`;
 const palette = i => `var(--c${Math.min(i + 1, 7)})`;
 function toast(msg, ms = 3500) {
@@ -49,6 +50,7 @@ function download(name, text, type = "text/plain") {
 }
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function noData() {
+  if (S.ro) return `<div class="empty">Данных пока нет.</div>`;
   const site = detectSite();
   return `<div class="panel" style="max-width:640px;margin:30px auto"><div class="tile t-blue" style="margin-bottom:12px">${icon("download")}</div><h2 style="margin:0 0 6px">Данных пока нет</h2>
   <p class="mut" style="margin-top:0">Сайт берёт данные из вашего репозитория на GitHub: файл <b>data/history.json</b> (или <b>history.enc</b>) создаёт робот. Если сайт размещён не на GitHub Pages (например, на Netlify), укажите, откуда брать данные.</p>
@@ -99,13 +101,13 @@ function vOverview() {
   const card = (href, ic, cls, t, p, mini) => `<a class="card" href="#/${href}"><div class="tile ${cls}">${icon(ic)}</div><div><h3>${t}</h3><p>${p}</p><div class="mini">${mini}</div></div></a>`;
   const hero = `<section class="hero"><p>Скачиваний сегодня${S.list === "*" ? "" : ` · ${esc(curList())}`}</p><h1>${apx}${fmt(today)}</h1>
   <div class="sub"><div><b>${fmt(yest)}</b><span>вчера</span></div><div><b>${fmt1(avg7)}</b><span>в день за 7 дней</span></div><div><b>${fmt(tot)}</b><span>всего</span></div><div><b>${names.length}</b><span>репозиториев</span></div></div>
-  <div class="btns"><a class="btn primary" href="#/analytics">${icon("chart")} Аналитика</a><a class="btn" href="#/repos">${icon("plus")} Добавить репозиторий</a></div></section>`;
+  <div class="btns"><a class="btn primary" href="#/analytics">${icon("chart")} Аналитика</a>${S.ro ? "" : `<a class="btn" href="#/repos">${icon("plus")} Добавить репозиторий</a>`}</div></section>`;
   const cards = `<div class="grid">
    ${card("repos", "list", "t-green", "Репозитории", "Список, добавление и рост", `${names.length} в списке`)}
    ${card("trends", "trend", "t-teal", "Тренды", "Лидеры, всплески и падения", leader && leader[1] > 0 ? `${esc(rname(leader[0]))}: +${fmt(leader[1])} сегодня` : "Пока без лидера")}
    ${card("analytics", "chart", "t-orange", "Аналитика", "График как в YouTube Analytics", `${fmt1(avg7)} в день`)}
    ${card("search", "search", "t-purple", "Поиск", "Любой репозиторий GitHub", "Смотреть и добавлять")}
-   ${card("settings", "sliders", "t-gray", "Настройки", "Токен, резерв, оформление", `обновлено ${ago(S.ref)}`)}</div>`;
+   ${S.ro ? "" : card("settings", "sliders", "t-gray", "Настройки", "Токен, резерв, оформление", `обновлено ${ago(S.ref)}`)}</div>`;
   const freshHtml = fresh.length ? panel(`${icon("zap")} Свежие релизы`, `<div class="scroll"><table><thead><tr><th>Релиз</th><th>Опубликован</th><th>Скачали</th></tr></thead><tbody>${fresh.map(f => `<tr><td>${repoLink(f.repo)} <span class="mut">${esc(f.tag)}</span></td><td>${ago(f.t)}</td><td><b>${fmt(f.dl)}</b></td></tr>`).join("")}</tbody></table></div><p class="mut small" style="margin:8px 0 0">Это точное число скачиваний с момента публикации релиза.</p>`) : "";
   const lastL = lastDownloads(names), shownL = V.ov.feedAll ? lastL : lastL.slice(0, 8);
   const feedHtml = panel(`${icon("clock")} Последние скачивания`, lastTable(shownL) + (lastL.length > 8 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="feedmore">${V.ov.feedAll ? "Свернуть" : "Показать все (" + lastL.length + ")"}</button></div>` : "") + FEED_NOTE, `<button class="btn sm" data-act="feedrefresh">${icon("refresh")} Обновить</button>`);
@@ -115,7 +117,7 @@ function vOverview() {
   const table = panel("Таблица по дням", `<div class="scroll"><table><thead><tr><th>День</th>${showCols.map(r => `<th title="${esc(r)}">${esc(rname(r))}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(fDayFull(r.date))}${r.j === 0 ? ' <span class="badge">сегодня</span>' : ""}</td>${showCols.map(n => `<td>${r.per[n] ? (r.per[n].ap ? "~" : "") + fmt(r.per[n].v) : '<span class="mut">—</span>'}</td>`).join("")}<td><b>${r.tot == null ? "—" : (r.ap ? "~" : "") + fmt(r.tot)}</b></td></tr>`).join("")}</tbody></table></div>`,
     `<button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
-  return problemBanner(listRepos()) + hero + cards + freshHtml + feedHtml + chart + table + wd;
+  return problemBanner(listRepos()) + hero + pinnedPanel(names) + cards + freshHtml + feedHtml + chart + table + wd;
 }
 
 
@@ -190,15 +192,15 @@ function repoRows() {
   });
   const k = V.rp.k;
   rows.sort((a, b) => k === "r" ? V.rp.dir * a.r.localeCompare(b.r) : V.rp.dir * ((a[k] == null ? -1 : a[k]) - (b[k] == null ? -1 : b[k])));
-  return rows;
+  return rows.map((o, i) => [o, i]).sort((a, b) => (isPin(b[0].r) - isPin(a[0].r)) || a[1] - b[1]).map(x => x[0]);
 }
 function repoTableHtml() {
   const rows = repoRows(), pend = pendingRepos().filter(r => !V.rp.q || lc(r).includes(lc(V.rp.q))), all = curList() === "*";
   const th = (k, t) => `<th class="s" data-act="sort" data-k="${k}">${t}${V.rp.k === k ? (V.rp.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
-  const x = r => all ? "" : `<button class="x" data-act="rmrepo" data-r="${esc(r)}" title="Убрать из списка">${icon("x")}</button>`;
+  const x = r => all || S.ro ? "" : `<button class="x" data-act="rmrepo" data-r="${esc(r)}" title="Убрать из списка">${icon("x")}</button>`;
   if (!rows.length && !pend.length) return `<div class="empty">${V.rp.q ? "Среди добавленных ничего не найдено" : "В этом списке пока пусто. Добавьте репозитории выше."}</div>`;
   return `<div class="scroll"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
-  ${rows.map(o => `<tr><td class="name">${repoLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
+  ${rows.map(o => `<tr><td class="name">${pinBtn(o.r)}${repoLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
   ${pend.map(r => `<tr><td class="name">${esc(r)} ${repoProblem(r) ? probBadge(r) : '<span class="badge hot">ждёт первого сбора</span>'}</td><td colspan="6" class="mut" style="text-align:left">${repoProblem(r) ? esc(repoProblem(r).text[0].toUpperCase() + repoProblem(r).text.slice(1)) + ". Проверьте написание или удалите из списка." : "Данные появятся после ближайшего запуска робота (до 10 минут)."}</td><td>${x(r)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function probBadge(r) { const p = repoProblem(r); return p ? ` <span class="badge" style="background:color-mix(in srgb,var(--red,#e5484d) 20%,transparent);color:var(--red,#e5484d);border-color:transparent" title="${esc(p.text)} (с ${esc(p.since)})">ошибка</span>` : ""; }
@@ -207,12 +209,12 @@ function vRepos() {
   const chips = `<div class="lists">${names.map(n => `<span class="chip ${n === cur ? "on" : ""}" data-act="pick" data-v="${esc(n)}">${esc(n)} <span class="mut">${listRepos(n).length}</span></span>`).join("")}<span class="chip ${cur === "*" ? "on" : ""}" data-act="pick" data-v="*">Все списки</span></div>`;
   const mgmt = `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="newlist">${icon("plus")} Новый список</button><button class="btn sm" data-act="renlist" ${cur === "*" ? "disabled" : ""}>${icon("pencil")} Переименовать</button><button class="btn sm danger" data-act="dellist" ${cur === "*" || names.length < 2 ? "disabled" : ""}>${icon("trash")} Удалить список</button></div>`;
   const add = `<div class="field"><label for="addtxt">Добавить репозитории в «${esc(cur === "*" ? names[0] : cur)}»</label><textarea id="addtxt" placeholder="по одному в строке:&#10;владелец/репозиторий&#10;https://github.com/владелец/репозиторий&#10;user: логин  (все репозитории пользователя)"></textarea></div><div class="row"><button class="btn primary" data-act="addrepos">${icon("plus")} Добавить</button>${S.token ? "" : `<span class="mut small">Без токена сайт покажет текст для ручной вставки. Токен вводится один раз в «Настройках».</span>`}</div>`;
-  return panel("Списки", chips + mgmt) + panel("Добавить", add) +
-    panel("Репозитории", `<div class="toolbar"><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Нажмите на название, чтобы открыть его в аналитике. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
+  return (S.ro ? panel("Списки", chips) : panel("Списки", chips + mgmt) + panel("Добавить", add)) +
+    panel("Репозитории", `<div class="toolbar"><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Нажмите на название, чтобы открыть карточку репозитория, на звёздочку, чтобы закрепить. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
 }
 A.sort = el => { const k = el.dataset.k; if (V.rp.k === k) V.rp.dir *= -1; else { V.rp.k = k; V.rp.dir = k === "r" ? 1 : -1; } $("#rtable").innerHTML = repoTableHtml(); };
 A.pick = el => { S.list = el.dataset.v; LS.set("rs.list", S.list); render(); };
-A.scope = el => { S.scope = el.dataset.r; if (S.tab === "analytics") render(); };
+A.scope = el => { S.scope = el.dataset.r; closeModal(); if (el.dataset.go) { if (S.tab === "analytics") render(); else location.hash = "#/analytics"; } else if (S.tab === "analytics") render(); };
 A.rmrepo = async el => {
   const r = el.dataset.r, name = curList(), c = ensureCfg()[name]; if (!c) return;
   const i = c.repos.findIndex(x => lc(x) === lc(r));
@@ -255,6 +257,11 @@ function dayIndexOf(t) { for (let j = 0; j < 1500; j++) if (midnight(j) <= t) re
 
 
 /* ===== лента скачиваний: по замерам счётчика ===== */
+function pinnedPanel(names) {
+  const pn = names.filter(isPin); if (!pn.length) return "";
+  const last = {}; lastDownloads(pn).forEach(x => last[x.r] = x.t);
+  return panel("★ Закреплённые", `<div class="pins">${pn.map(r => { const t = dd(r, 0); return `<a href="#" class="pcard" data-act="rcard" data-r="${esc(r)}"><b>${esc(rname(r))}</b><span class="mut small">${esc(r.split("/")[0])}</span><div class="pv">${t ? (t.ap ? "~" : "") + fmt(t.v) : "—"}<small>сегодня</small></div><div class="mut small">всего ${fmt(totalOf(r))} · ${last[r] ? "скачали " + esc(whenStr(last[r])) : "скачиваний пока нет"}</div></a>`; }).join("")}</div>`);
+}
 function problemBanner(names) {
   const bad = names.map(r => [r, repoProblem(r)]).filter(x => x[1]);
   if (!bad.length) return "";
@@ -547,7 +554,9 @@ function vSettings() {
   const hist = panel(`${icon("folder")} История`, `<p style="margin-top:0">Репозиториев: <b>${nrep}</b> · снимков: <b>${fmt(nsn)}</b> · история с <b>${isFinite(first) ? fTs(first) : "—"}</b> · в архиве: <b>${Object.keys(d.archive || {}).length}</b></p><div class="row"><button class="btn" data-act="backup">${icon("download")} Скачать резервную копию</button></div><p class="mut small" style="margin-bottom:0">Копия содержит все данные в открытом виде, храните её в надёжном месте. Репозитории, убранные из списков, лежат в архиве и возвращаются вместе с историей при повторном добавлении.</p><h3 style="margin:16px 0 6px;font-size:14px">Удалить репозиторий и его историю навсегда</h3><div class="row"><input type="text" id="purgeinp" list="purgelist" placeholder="владелец/репозиторий" style="flex:1;min-width:180px"><datalist id="purgelist">${Object.keys(d.repos).concat(Object.keys(d.archive || {})).map(k => `<option value="${esc(k)}">`).join("")}</datalist><button class="btn danger" data-act="purge">Удалить навсегда</button></div><p class="mut small" style="margin-bottom:0">Удаляются все снимки и из списков, и из архива. Вернуть нельзя. Нужен токен из «Доступ и сохранение».</p>`);
   const look = panel(`${icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun")} Оформление`, seg("theme", [["dark", "Тёмная"], ["light", "Светлая"]], document.documentElement.dataset.theme));
   const cfg = panel("Файл списков", `<pre style="margin:0;white-space:pre-wrap;font-size:13px;color:var(--mut)">${esc(S.cfg ? serializeConfig(S.cfg) : "Файл не прочитан")}</pre>`);
-  return access + pass + hist + look + cfg;
+  const vu = location.origin + location.pathname + "?ro=1";
+  const view = panel(`${icon("search")} Ссылка только для просмотра`, `<p class="mut small" style="margin-top:0">По этой ссылке сайт открывается без настроек, добавления и удаления: можно показать статистику другому человеку. Токен хранится только в вашем браузере, поэтому по ссылке ничего изменить нельзя.</p><div class="row"><input type="text" readonly value="${esc(vu)}" style="flex:1;min-width:200px" onclick="this.select()"><button class="btn" data-act="copy" data-t="${esc(vu)}">${icon("copy")} Копировать</button></div><p class="mut small" style="margin-bottom:0">Если история защищена паролем, человеку понадобится пароль. Если пароля нет, данные в репозитории и так читаются всеми, у кого есть доступ к репозиторию, а ссылка лишь скрывает управление.</p>`);
+  return access + view + pass + hist + look + cfg;
 }
 A.savetok = () => {
   const t = $("#tok").value.trim(), s = $("#siterepo").value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
@@ -561,8 +570,19 @@ function setTheme(t) { document.documentElement.dataset.theme = t; LS.set("rs.th
 
 /* ===== каркас, события, запуск ===== */
 const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], calendar: [vCalendar, null], search: [vSearch, null], settings: [vSettings, null] };
+/* статус робота: зелёный — замер свежий, жёлтый — запаздывает, красный — давно не было */
+function updDot() {
+  const el = $("#botdot"); if (!el) return;
+  if (!S.data) { el.style.display = "none"; return; }
+  const t = S.data.updated || S.ref, m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+  const lvl = m < 25 ? "ok" : m < 90 ? "warn" : "bad";
+  el.style.display = ""; el.className = "botdot " + lvl;
+  el.title = `Робот: последний замер ${m < 1 ? "только что" : m < 60 ? m + " мин назад" : m < 1440 ? Math.round(m / 60) + " ч назад" : Math.round(m / 1440) + " дн назад"}` + (lvl === "ok" ? "" : lvl === "warn" ? " (запаздывает)" : " (давно не запускался, проверьте Actions)");
+}
+setInterval(updDot, 60000);
 function renderTop() {
-  $("#nav").innerHTML = TABS.map(t => `<a href="#/${t.id}" title="${t.name}" class="${t.id === S.tab ? "on" : ""}">${icon(t.icon)}<span>${t.name}</span></a>`).join("");
+  $("#nav").innerHTML = TABS.filter(t => !(S.ro && t.id === "settings")).map(t => `<a href="#/${t.id}" title="${t.name}" class="${t.id === S.tab ? "on" : ""}">${icon(t.icon)}<span>${t.name}</span></a>`).join("");
+  document.body.classList.toggle("ro", S.ro); $("#robadge").style.display = S.ro ? "" : "none"; updDot();
   const sel = $("#listsel");
   if (S.data) { const ns = listNames(), cur = curList(); sel.style.display = ""; sel.innerHTML = ns.map(n => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("") + (ns.length > 1 ? `<option value="*" ${cur === "*" ? "selected" : ""}>Все списки</option>` : ""); } else sel.style.display = "none";
   const site = detectSite(); const code = $("#codelink"); code.href = site ? `https://github.com/${site}` : "https://github.com"; code.title = "Репозиторий сайта";
@@ -580,7 +600,7 @@ function render() {
 }
 function route() {
   const t = (location.hash.match(/^#\/(\w+)/) || [])[1];
-  const prev = S.tab; S.tab = VIEWS[t] ? t : "overview";
+  const prev = S.tab; S.tab = VIEWS[t] && !(S.ro && t === "settings") ? t : "overview";
   if (S.tab !== prev) window.scrollTo(0, 0);
   render();
 }
@@ -660,3 +680,51 @@ A.purge = async () => {
     setData(d); toast("Удалено навсегда: " + r); render();
   } catch (e) { toast("Не удалось: " + e.message); }
 };
+
+
+/* ===== карточка репозитория ===== */
+V.rc = { r: null, all: false };
+function fileLast(R, tag, name) {
+  const e = ((R.f || {})[tag] || {})[name]; if (!e || !R.pt) return null;
+  let nxt = null;
+  for (let i = e.c.length - 1; i >= 1; i--) {
+    if (e.c[i] == null) continue;
+    if (nxt == null) nxt = i;
+    let k = i - 1; while (k >= 0 && e.c[k] == null) k--;
+    if (k >= 0 && e.c[i] > e.c[k]) return R.pt[e.o + i] || null;
+  }
+  return null;
+}
+function repoCardHtml(r) {
+  const R = rec(r); if (!R) return `<h3 style="margin-top:0">${esc(r)}</h3><p class="mut">Данных пока нет.</p><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="close">Закрыть</button></div>`;
+  const p = repoProblem(r), t = dd(r, 0), y = dd(r, 1), avg = repoAvg7(r), ld = lastDownloads([r])[0];
+  const rels = relList(R), shown = V.rc.all ? rels : rels.slice(0, 4);
+  const au = R.au || {};
+  const rows = shown.map(x => {
+    const names = Object.keys(x.files).sort((a, b) => x.files[b] - x.files[a]);
+    return `<tr class="rel"><td colspan="4"><b>${esc(x.name)}</b>${x.name !== x.tag ? ` <span class="mut">${esc(x.tag)}</span>` : ""} <span class="mut small">${x.t ? "· " + esc(fTs(x.t)) : ""}</span></td></tr>` + (names.length ? names.map(n => {
+      const a = (au[x.tag] || {})[n] || [], up = Math.max(a[0] || 0, a[1] || 0), lastT = fileLast(R, x.tag, n);
+      return `<tr><td class="name" style="text-align:left;padding-left:14px"><a href="https://github.com/${esc(r)}/releases/download/${encodeURIComponent(x.tag)}/${encodeURIComponent(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td><b>${fmt(x.files[n])}</b></td><td class="mut small" style="text-align:left">${up ? "обновлён " + esc(fTime(up)) : "время обновления неизвестно"}</td><td class="mut small" style="text-align:left">${lastT ? "скачивали ≈ " + esc(fTime(lastT)) : "—"}</td></tr>`;
+    }).join("") : `<tr><td colspan="4" class="mut small" style="padding-left:14px">В релизе нет файлов</td></tr>`);
+  }).join("");
+  return `<div class="row" style="align-items:center;margin-bottom:4px"><h3 style="margin:0;font-size:18px">${pinBtn(r)}${esc(r)}</h3>${ghLink(r)}<span class="sp"></span><button class="btn sm" data-act="close">${icon("x")}</button></div>
+  ${p ? `<div class="badge" style="margin:6px 0;color:var(--red);border-color:var(--red)">${icon("x")} ${esc(p.text)} · с ${esc(p.since)}</div>` : ""}
+  <div class="metrics" style="margin:10px 0"><div class="metric"><span>Всего</span><b>${fmt(totalOf(r))}</b></div><div class="metric"><span>Сегодня</span><b>${t ? fmt(t.v) : "—"}</b></div><div class="metric"><span>Вчера</span><b>${y ? fmt(y.v) : "—"}</b></div><div class="metric"><span>В день за 7 дней</span><b>${fmt1(avg)}</b></div></div>
+  <p class="small" style="margin:6px 0"><b>Последнее скачивание:</b> ${ld && ld.t ? esc(whenStr(ld.t)) + ` <span class="mut">(${esc(ago(ld.t))})</span>` : "<span class='mut'>пока не зафиксировано</span>"}</p>
+  <div id="rcchart" class="chart" style="min-height:150px"></div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Файл</th><th>Скачали</th><th style="text-align:left">Файл обновлён</th><th style="text-align:left">Последнее скачивание</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="mut">В релизах пока нет файлов</td></tr>`}</tbody></table></div>
+  ${rels.length > 4 ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="rcall">${V.rc.all ? "Свернуть" : "Показать все релизы (" + rels.length + ")"}</button></div>` : ""}
+  <p class="mut small" style="margin:10px 0 0">Время обновления файла берётся у GitHub и точное. Время скачивания приблизительное, до суток: GitHub не сообщает, когда именно качали файл. «Скачали» не обнуляется, если файл заменили.</p>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn" data-act="scope" data-r="${esc(r)}" data-go="1">${icon("chart")} Открыть в аналитике</button></div>`;
+}
+function repoCardOpen(r) {
+  V.rc.r = r; modal(repoCardHtml(r));
+  const m = $("#modal"); if (m && m.firstChild) m.firstChild.style.cssText = "max-width:820px;width:100%;max-height:90vh;overflow:auto";
+  const el = $("#rcchart"); if (!el) return;
+  const vals = [], labels = [], ds = [];
+  for (let j = 29; j >= 0; j--) { const d = dd(r, j); vals.push(d ? d.v : null); ds.push(dayDate(j)); labels.push(fDay(dayDate(j))); }
+  Charts.mount(el, () => barChart(el, { labels, values: vals, h: 150, tip: i => `<b>${esc(fDayFull(ds[i]))}</b>${vals[i] == null ? "нет данных" : fmt(vals[i]) + " скачиваний"}` }));
+}
+A.rcard = (el, e) => { if (e) e.preventDefault(); repoCardOpen(el.dataset.r); };
+A.rcall = () => { V.rc.all = !V.rc.all; repoCardOpen(V.rc.r); };
+A.pin = (el, e) => { if (e) e.preventDefault(); pinToggle(el.dataset.r); const open = $("#modal") && V.rc.r === el.dataset.r; render(); if (open) repoCardOpen(V.rc.r); };

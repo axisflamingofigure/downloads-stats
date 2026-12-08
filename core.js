@@ -241,6 +241,11 @@ function listRepos(name) {
 function activeRepos() { return listRepos().filter(r => S.data.repos[r]); }
 function pendingRepos() { return listRepos().filter(r => !S.data.repos[r]); }
 const rec = n => S.data.repos[n];
+/* режим «только просмотр» (?ro=1) и закреплённые репозитории (в этом браузере) */
+S.ro = /[?&]ro=1(&|$)/.test(location.search);
+const pinsGet = () => { try { return JSON.parse(LS.get("rs.pins") || "[]"); } catch (e) { return []; } };
+const isPin = r => pinsGet().some(x => lc(x) === lc(r));
+function pinToggle(r) { const a = pinsGet(), i = a.findIndex(x => lc(x) === lc(r)); if (i >= 0) a.splice(i, 1); else a.push(r); LS.set("rs.pins", JSON.stringify(a)); }
 /* проблемы репозиториев, найденные ботом: удалён, закрыт, заблокирован, пустые релизы */
 function repoProblem(r) {
   const e = S.data && S.data.errors && (S.data.errors[r] || S.data.errors[Object.keys(S.data.errors).find(k => lc(k) === lc(r)) || ""]);

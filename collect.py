@@ -161,8 +161,8 @@ def iso_ts(s):
 
 
 def fetch_repo(repo, token):
-    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}}, aid{id:count})"""
-    total, cur, rl, aid = 0, {}, {}, {}
+    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}}, aid{id:count}, au{tag:{asset:[создан, обновлён]}})"""
+    total, cur, rl, aid, au = 0, {}, {}, {}, {}
     for rel in fetch_all(f"{API}/repos/{repo}/releases?per_page=100", token):
         tag = rel.get("tag_name") or str(rel.get("id"))
         rl[tag] = {"t": iso_ts(rel.get("published_at") or rel.get("created_at") or ""),
@@ -172,7 +172,8 @@ def fetch_repo(repo, token):
             cur.setdefault(tag, {})[a["name"]] = a["download_count"]
             if a.get("id") is not None:
                 aid[str(a["id"])] = a["download_count"]
-    return total, cur, rl, aid
+            au.setdefault(tag, {})[a["name"]] = [iso_ts(a.get("created_at") or ""), iso_ts(a.get("updated_at") or "")]
+    return total, cur, rl, aid, au
 
 
 def discover(user, token):
@@ -433,13 +434,14 @@ def main():
                 errs[repo] = errs_old[repo]
         else:
             ok += 1
-            total, cur, rl, aid = data
+            total, cur, rl, aid, au = data
             if not cur and rec["s"] and (rec.get("cur") or errs_old.get(repo, {}).get("c") == "empty"):
                 errs[repo] = {"c": "empty", "t": errs_old.get(repo, {}).get("t", now), "l": now, "n": 1}
             if cur or required or rec["s"]:
                 rec["s"].append([now, next_total(rec, total, aid)])
                 rec["aid"] = aid
                 rec["rt"] = total
+                rec["au"] = au
                 update_files(rec, file_cum(rec, cur), rl, now)
         rec["s"] = thin(rec["s"], now)
         if rec["s"]:
