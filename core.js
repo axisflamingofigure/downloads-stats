@@ -372,7 +372,7 @@ async function liveRefresh(force) {
       try {
         let t = await liveTotal(r); const rc = S.data.repos[r], sn = rc.s, last = sn[sn.length - 1];
         S.liveBase = S.liveBase || {};
-        if (!S.liveBase[r] && rc.cur) S.liveBase[r] = { cum: last[1], raw: Object.values(rc.cur).reduce((a, m) => a + Object.values(m).reduce((x, y) => x + y, 0), 0) };
+        if (!S.liveBase[r] && (rc.cur || rc.rt != null)) S.liveBase[r] = { cum: last[1], raw: rc.rt != null ? rc.rt : Object.values(rc.cur).reduce((a, m) => a + Object.values(m).reduce((x, y) => x + y, 0), 0) };
         const lb = S.liveBase[r]; if (lb) t = lb.cum + Math.max(0, t - lb.raw);   // накопительный счёт, как у бота
         if (now - last[0] > 30) sn.push([now, t]); else last[1] = t;
         okc++;

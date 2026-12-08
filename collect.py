@@ -205,12 +205,81 @@ def next_total(rec, total, aid):
         return total
     prev = rec.get("aid")
     if prev is None:                      # данные старого формата: считаем по общей сумме
-        return s[-1][1] + max(0, total - s[-1][1])
+        return s[-1][1] + max(0, total - rec.get("rt", s[-1][1]))
     inc = 0
     for k, c in aid.items():
         p = prev.get(k)
         inc += c - p if p is not None and c >= p else c
     return s[-1][1] + inc
+
+
+def bump(prev, cnt, base):
+    """Накопительное значение файла: рост счётчика прибавляем; если счётчик упал (файл заменили), считаем с нуля, но уже набранное не теряем."""
+    if base is None:
+        return cnt
+    if prev is not None and cnt >= prev:
+        return base + cnt - prev
+    return base + cnt
+
+
+def file_cum(rec, cur):
+    """cur — сырые счётчики GitHub. Возвращает накопительные (переживают замену файла), сырые храним в rec["raw"]."""
+    raw_prev = rec.get("raw")
+    if raw_prev is None:
+        raw_prev = rec.get("cur") or {}
+    cc = rec.get("cc")
+    if cc is None:
+        cc = {t: dict(a) for t, a in (rec.get("cur") or {}).items()}
+    out = {}
+    for tag, assets in cur.items():
+        for name, cnt in assets.items():
+            v = bump(raw_prev.get(tag, {}).get(name), cnt, cc.get(tag, {}).get(name))
+            cc.setdefault(tag, {})[name] = v
+            out.setdefault(tag, {})[name] = v
+    rec["cc"] = cc
+    rec["raw"] = cur
+    return out
+
+
+def repair(rec):
+    """Один раз чинит историю, где замена файла обнулила счётчик: ряд становится накопительным."""
+    s = rec.get("s") or []
+    acc, fixed = None, []
+    for ts, v in s:
+        if acc is None:
+            acc, prev = v, v
+        else:
+            acc += v - prev if v >= prev else 0
+            prev = v
+        fixed.append([ts, acc])
+    rec["s"] = fixed
+    cur = rec.get("cur") or {}
+    cc = {}
+    for tag, names in (rec.get("f") or {}).items():
+        for name, e in names.items():
+            a = prev = None
+            for i, v in enumerate(e["c"]):
+                if v is None:
+                    continue
+                if a is None:
+                    a = v
+                else:
+                    a += v - prev if v >= prev else 0
+                prev = v
+                e["c"][i] = a
+                last_raw = v
+            if a is not None:
+                raw = cur.get(tag, {}).get(name)
+                if raw is not None:
+                    a = a + (raw - last_raw if raw >= last_raw else raw)
+                cc.setdefault(tag, {})[name] = a
+    for tag, names in cur.items():
+        for name, raw in names.items():
+            cc.setdefault(tag, {}).setdefault(name, raw)
+    rec["raw"] = cur
+    rec["rt"] = sum(c for names in cur.values() for c in names.values())
+    rec["cc"] = cc
+    rec["cur"] = {t: {n: cc[t][n] for n in names} for t, names in cur.items()}
 
 
 def update_files(rec, cur, rl, now):
@@ -297,6 +366,9 @@ def main():
         sys.exit(f"Не удалось прочитать историю (неверный пароль?): {e}")
     old = migrate(old) if old else {"v": 2, "lists": {}, "repos": {}, "archive": {}}
     old.setdefault("archive", {})
+    if not old.get("fix"):                     # одноразово: исправить обнулённые заменой файлов ряды
+        for r in list(old["repos"].values()) + list(old["archive"].values()):
+            repair(r)
     old_low = {k.lower(): k for k in old["repos"]}
 
     token = os.environ.get("GITHUB_TOKEN")
@@ -367,7 +439,8 @@ def main():
             if cur or required or rec["s"]:
                 rec["s"].append([now, next_total(rec, total, aid)])
                 rec["aid"] = aid
-                update_files(rec, cur, rl, now)
+                rec["rt"] = total
+                update_files(rec, file_cum(rec, cur), rl, now)
         rec["s"] = thin(rec["s"], now)
         if rec["s"]:
             repos[repo] = rec
@@ -382,7 +455,7 @@ def main():
         lists[lname] = [r for r in lists[lname] if r in repos]
 
     errs = {k: v for k, v in errs.items() if k.lower() in {r.lower() for r in targets}}
-    out = {"v": 2, "updated": now, "lists": lists, "repos": repos, "archive": archive, "errors": errs}
+    out = {"v": 2, "updated": now, "lists": lists, "repos": repos, "archive": archive, "errors": errs, "fix": 1}
     blob = json.dumps(out, separators=(",", ":"), ensure_ascii=False)
     if password:
         with open(ENC, "w", encoding="utf-8") as f:
