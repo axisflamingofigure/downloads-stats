@@ -146,3 +146,23 @@ main{padding:12px 16px 80px;max-width:1180px}.top-in{padding:6px 16px;max-width:
 tr.rel td{background:var(--card2);border-top:1px solid var(--line)}
 body.ro [data-act=rmrepo],body.ro [data-act=sadd],body.ro [data-act=newlist],body.ro [data-act=renlist],body.ro [data-act=dellist],body.ro #codelink{display:none!important}
 @media(max-width:480px){.botdot{width:9px;height:9px}#robadge{display:none!important}}
+
+/* двухколоночный обзор, компактный режим, карточки репозиториев на телефоне */
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0;align-items:start}
+.cols2>.panel{margin:0;min-width:0}
+.rcards{display:none}
+.rc{border:1px solid var(--line);border-radius:12px;background:var(--card2);padding:10px 12px;margin-bottom:8px}
+.rc-h{display:flex;align-items:center;gap:6px;min-width:0}.rc-h .sp{flex:1}.rc-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-b{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px;margin-top:8px}
+.rc-b b{display:block;font:700 16px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace}.rc-b small{color:var(--mut);font-size:11px}.rc-t b{font-size:20px}
+.rc-s{margin-top:6px}
+@media(max-width:820px){.cols2{grid-template-columns:1fr}.rcards{display:block}.rtab{display:none}}
+body.compact main{padding-top:10px}
+body.compact .panel{padding:10px 12px;margin:8px 0}body.compact .cols2{gap:8px;margin:8px 0}
+body.compact th,body.compact td{padding:3px 8px;font-size:12.5px}
+body.compact .hero{padding:4px 0 0}body.compact .hero h1{font-size:40px}body.compact .hero .sub{margin:4px 0 0}
+body.compact .panel>h2,body.compact .ph h2{font-size:14px}body.compact .ph{margin-bottom:6px}
+body.compact .pcard{padding:8px 10px}body.compact .pcard .pv{font-size:20px;margin:2px 0}
+body.compact .rc{padding:7px 10px;margin-bottom:6px}
+.cols2>.panel:last-child:nth-child(odd){grid-column:1/-1}
+@media(max-width:600px){.pins{grid-template-columns:1fr 1fr;gap:8px}.pcard{padding:9px 10px}.pcard .pv{font-size:20px}.pcard .small{font-size:11px}}

@@ -15,7 +15,10 @@ const A = {};
 const panel = (title, body, head = "") => `<section class="panel"><div class="ph"><h2>${title}</h2><span class="sp"></span>${head}</div>${body}</section>`;
 const seg = (act, items, cur) => `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${l}</button>`).join("")}</div>`;
 const rname = r => r.split("/")[1] || r;
-const repoLink = r => `<a href="#" data-act="rcard" data-r="${esc(r)}" style="color:var(--text);font-weight:600" title="Открыть карточку">${esc(r)}</a>`;
+const STATS_URL = "https://tooomm.github.io/github-release-stats/";   // внешний сайт статистики релизов
+const statsUrl = r => { const [o, n] = r.split("/"); return `${STATS_URL}?username=${encodeURIComponent(o)}&repository=${encodeURIComponent(n || "")}`; };
+const repoLink = r => `<a href="${esc(statsUrl(r))}" target="_blank" rel="noopener" style="color:var(--text);font-weight:600" title="Открыть статистику на tooomm.github.io">${esc(r)}</a>`;
+const cardLink = r => `<a href="#" class="mut" data-act="rcard" data-r="${esc(r)}" title="Карточка репозитория на этом сайте">${icon("chart")}</a>`;
 const pinBtn = r => `<button class="pin ${isPin(r) ? "on" : ""}" data-act="pin" data-r="${esc(r)}" title="${isPin(r) ? "Открепить" : "Закрепить"}" aria-label="Закрепить">${isPin(r) ? "★" : "☆"}</button>`;
 const ghLink = r => `<a href="https://github.com/${esc(r)}" target="_blank" rel="noopener" class="mut" title="Открыть на GitHub">${icon("ext")}</a>`;
 const palette = i => `var(--c${Math.min(i + 1, 7)})`;
@@ -115,9 +118,10 @@ function vOverview() {
   const rows = matrix(names, Math.min(Math.max(days, 2), V.ov.range));
   const showCols = names.length <= 12 ? names : [];
   const table = panel("Таблица по дням", `<div class="scroll"><table><thead><tr><th>День</th>${showCols.map(r => `<th title="${esc(r)}">${esc(rname(r))}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(fDayFull(r.date))}${r.j === 0 ? ' <span class="badge">сегодня</span>' : ""}</td>${showCols.map(n => `<td>${r.per[n] ? (r.per[n].ap ? "~" : "") + fmt(r.per[n].v) : '<span class="mut">—</span>'}</td>`).join("")}<td><b>${r.tot == null ? "—" : (r.ap ? "~" : "") + fmt(r.tot)}</b></td></tr>`).join("")}</tbody></table></div>`,
-    `<button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
+    `<button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel со ссылками</button> <button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
-  return problemBanner(listRepos()) + hero + pinnedPanel(names) + cards + freshHtml + feedHtml + chart + table + wd;
+  const pair = (a, b) => a && b ? `<div class="cols2">${a}${b}</div>` : (a || b);
+  return problemBanner(listRepos()) + hero + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
 }
 
 
@@ -199,8 +203,9 @@ function repoTableHtml() {
   const th = (k, t) => `<th class="s" data-act="sort" data-k="${k}">${t}${V.rp.k === k ? (V.rp.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
   const x = r => all || S.ro ? "" : `<button class="x" data-act="rmrepo" data-r="${esc(r)}" title="Убрать из списка">${icon("x")}</button>`;
   if (!rows.length && !pend.length) return `<div class="empty">${V.rp.q ? "Среди добавленных ничего не найдено" : "В этом списке пока пусто. Добавьте репозитории выше."}</div>`;
-  return `<div class="scroll"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
-  ${rows.map(o => `<tr><td class="name">${pinBtn(o.r)}${repoLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
+  const cardsM = `<div class="rcards">${rows.map(o => `<div class="rc"><div class="rc-h">${pinBtn(o.r)}<span class="rc-n">${repoLink(o.r)}</span> ${cardLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}<span class="sp"></span>${x(o.r)}</div><div class="rc-b"><div class="rc-t"><b>${fmt(o.total)}</b><small>всего</small></div><div><b>${fmt(o.today)}</b><small>сегодня</small></div><div><b>${fmt(o.yest)}</b><small>вчера</small></div><div><b>${fmt1(o.avg)}</b><small>в день</small></div></div><div class="rc-s">${spark(o.spk)}</div></div>`).join("")}</div>`;
+  return cardsM + `<div class="scroll rtab"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
+  ${rows.map(o => `<tr><td class="name">${pinBtn(o.r)}${repoLink(o.r)} ${cardLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
   ${pend.map(r => `<tr><td class="name">${esc(r)} ${repoProblem(r) ? probBadge(r) : '<span class="badge hot">ждёт первого сбора</span>'}</td><td colspan="6" class="mut" style="text-align:left">${repoProblem(r) ? esc(repoProblem(r).text[0].toUpperCase() + repoProblem(r).text.slice(1)) + ". Проверьте написание или удалите из списка." : "Данные появятся после ближайшего запуска робота (до 10 минут)."}</td><td>${x(r)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function probBadge(r) { const p = repoProblem(r); return p ? ` <span class="badge" style="background:color-mix(in srgb,var(--red,#e5484d) 20%,transparent);color:var(--red,#e5484d);border-color:transparent" title="${esc(p.text)} (с ${esc(p.since)})">ошибка</span>` : ""; }
@@ -210,7 +215,7 @@ function vRepos() {
   const mgmt = `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="newlist">${icon("plus")} Новый список</button><button class="btn sm" data-act="renlist" ${cur === "*" ? "disabled" : ""}>${icon("pencil")} Переименовать</button><button class="btn sm danger" data-act="dellist" ${cur === "*" || names.length < 2 ? "disabled" : ""}>${icon("trash")} Удалить список</button></div>`;
   const add = `<div class="field"><label for="addtxt">Добавить репозитории в «${esc(cur === "*" ? names[0] : cur)}»</label><textarea id="addtxt" placeholder="по одному в строке:&#10;владелец/репозиторий&#10;https://github.com/владелец/репозиторий&#10;user: логин  (все репозитории пользователя)"></textarea></div><div class="row"><button class="btn primary" data-act="addrepos">${icon("plus")} Добавить</button>${S.token ? "" : `<span class="mut small">Без токена сайт покажет текст для ручной вставки. Токен вводится один раз в «Настройках».</span>`}</div>`;
   return (S.ro ? panel("Списки", chips) : panel("Списки", chips + mgmt) + panel("Добавить", add)) +
-    panel("Репозитории", `<div class="toolbar"><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Нажмите на название, чтобы открыть карточку репозитория, на звёздочку, чтобы закрепить. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
+    panel("Репозитории", `<div class="toolbar"><button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel</button><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Название открывает статистику на tooomm.github.io, иконка с диаграммой — карточку на этом сайте, звёздочка закрепляет. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
 }
 A.sort = el => { const k = el.dataset.k; if (V.rp.k === k) V.rp.dir *= -1; else { V.rp.k = k; V.rp.dir = k === "r" ? 1 : -1; } $("#rtable").innerHTML = repoTableHtml(); };
 A.pick = el => { S.list = el.dataset.v; LS.set("rs.list", S.list); render(); };
@@ -265,7 +270,7 @@ function pinnedPanel(names) {
 function problemBanner(names) {
   const bad = names.map(r => [r, repoProblem(r)]).filter(x => x[1]);
   if (!bad.length) return "";
-  return `<div class="panel" style="border-color:var(--red,#e5484d);margin-bottom:12px"><b style="color:var(--red,#e5484d)">${icon("x")} Проблемы с репозиториями: ${bad.length}</b>${bad.map(([r, p]) => `<div style="margin-top:6px"><a href="https://github.com/${esc(r)}" target="_blank" rel="noopener"><b>${esc(r)}</b></a> — ${esc(p.text)} <span class="mut small">· с ${esc(p.since)}</span></div>`).join("")}<p class="mut small" style="margin:8px 0 0">Статистика по ним больше не обновляется, накопленная история сохранена. Если репозиторий больше не нужен, уберите его в «Репозиториях» или удалите навсегда в «Настройках».</p></div>`;
+  return `<div class="panel" style="border-color:var(--red,#e5484d);margin-bottom:12px"><b style="color:var(--red,#e5484d)">${icon("x")} Проблемы с репозиториями: ${bad.length}</b>${bad.map(([r, p]) => `<div style="margin-top:6px"><a href="#" data-act="rcard" data-r="${esc(r)}"><b>${esc(r)}</b></a> ${ghLink(r)} — ${esc(p.text)} <span class="mut small">· с ${esc(p.since)}</span></div>`).join("")}<p class="mut small" style="margin:8px 0 0">Статистика по ним больше не обновляется, накопленная история сохранена. Если репозиторий больше не нужен, уберите его в «Репозиториях» или удалите навсегда в «Настройках».</p></div>`;
 }
 function feedEvents(names, t0, t1) {
   const ev = [];
@@ -620,6 +625,9 @@ document.addEventListener("input", e => { if (e.target.dataset.in === "rq") { V.
 document.addEventListener("submit", e => { if (e.target.id === "sform") { e.preventDefault(); doSearch($("#sq").value.trim()); } });
 window.addEventListener("hashchange", route);
 $("#refreshbtn").addEventListener("click", async () => { const b = $("#refreshbtn"); b.disabled = true; const ok = await liveRefresh(true); b.disabled = false; if (ok) { render(); toast("Обновлено с GitHub"); } else toast(S.liveLimited ? "Лимит запросов GitHub: добавьте токен в «Настройках»" : "Не удалось обновить, попробуйте позже"); });
+function applyDens() { const c = LS.get("rs.dens") === "compact"; document.body.classList.toggle("compact", c); const b = $("#densbtn"); if (b) { b.title = c ? "Обычная плотность" : "Компактный режим"; b.innerHTML = icon(c ? "expand" : "compact"); } }
+$("#densbtn").addEventListener("click", () => { LS.set("rs.dens", LS.get("rs.dens") === "compact" ? "normal" : "compact"); applyDens(); render(); });
+applyDens();
 $("#themebtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
 async function afterUnlock() {
@@ -728,3 +736,77 @@ function repoCardOpen(r) {
 A.rcard = (el, e) => { if (e) e.preventDefault(); repoCardOpen(el.dataset.r); };
 A.rcall = () => { V.rc.all = !V.rc.all; repoCardOpen(V.rc.r); };
 A.pin = (el, e) => { if (e) e.preventDefault(); pinToggle(el.dataset.r); const open = $("#modal") && V.rc.r === el.dataset.r; render(); if (open) repoCardOpen(V.rc.r); };
+
+
+/* ===== Excel со ссылками (без библиотек: файл .xlsx собирается прямо в браузере) ===== */
+const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = n => [n & 255, n >> 8 & 255], u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24 & 255];
+  for (const [name, text] of files) {
+    const nm = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const lh = new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0]);
+    parts.push(lh, nm, data);
+    cen.push(new Uint8Array([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), nm);
+    off += lh.length + nm.length + data.length;
+  }
+  const cs = cen.reduce((a, b) => a + b.length, 0);
+  return new Blob([...parts, ...cen, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cs), ...u32(off), 0, 0])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const xe = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const xcol = i => { let s = ""; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+/* ячейка: строка, число, {u:ссылка}, {b:true,v:текст} — жирный */
+function sheetXml(rows, widths, filter) {
+  const body = rows.map((row, ri) => `<row r="${ri + 1}">` + row.map((c, ci) => {
+    if (c == null || c === "") return "";
+    const ref = xcol(ci) + (ri + 1);
+    if (typeof c === "number") return `<c r="${ref}"><v>${c}</v></c>`;
+    if (c.u) return `<c r="${ref}" s="2" t="str"><f>HYPERLINK("${xe(c.u)}")</f><v>${xe(c.u)}</v></c>`;
+    if (c.b) return `<c r="${ref}" s="${c.h ? 3 : 1}" t="inlineStr"><is><t>${xe(c.v)}</t></is></c>`;
+    return `<c r="${ref}" t="inlineStr"><is><t>${xe(c)}</t></is></c>`;
+  }).join("") + "</row>").join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${filter ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>${filter ? `<autoFilter ref="A1:${xcol(widths.length - 1)}${rows.length}"/>` : ""}</worksheet>`;
+}
+function buildXlsx(sheets) {
+  const files = [
+    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xe(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE8C3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s.rows, s.widths, s.filter)])
+  ];
+  return zipStore(files);
+}
+function xlsxData() {
+  const seen = new Set(), names = [];
+  Object.values(S.data.lists || {}).forEach(l => l.forEach(r => { if (S.data.repos[r] && !seen.has(r)) { seen.add(r); names.push(r); } }));
+  Object.keys(S.data.repos).forEach(r => { if (!seen.has(r)) { seen.add(r); names.push(r); } });
+  const byRepo = [], flat = [[{ b: 1, h: 1, v: "Репозиторий" }, { b: 1, h: 1, v: "Релиз" }, { b: 1, h: 1, v: "Ссылка на релиз" }, { b: 1, h: 1, v: "Статистика (tooomm.github.io)" }, { b: 1, h: 1, v: "Дата релиза" }, { b: 1, h: 1, v: "Скачиваний" }]];
+  const dstr = t => t ? new Date(t * 1000).toLocaleDateString("ru-RU") : "";
+  for (const r of names) {
+    const R = rec(r), rels = relList(R), su = statsUrl(r);
+    byRepo.push([{ b: 1, v: rname(r) }, { b: 1, v: r }, { b: 1, v: "" }]);
+    if (!rels.length) byRepo.push(["нет релизов"]);
+    for (const x of rels) {
+      const ru = `https://github.com/${r}/releases/tag/${encodeURIComponent(x.tag)}`, dl = Object.values(x.files).reduce((a, b) => a + b, 0);
+      byRepo.push([{ u: ru }, { u: su }, x.name !== x.tag ? x.name : "", dstr(x.t), dl]);
+      flat.push([r, x.tag, { u: ru }, { u: su }, dstr(x.t), dl]);
+    }
+    byRepo.push([]);
+  }
+  return [
+    { name: "Ссылки по репозиториям", rows: byRepo, widths: [62, 78, 28, 12, 12] },
+    { name: "Все релизы", rows: flat, widths: [30, 16, 62, 78, 13, 12], filter: true }
+  ];
+}
+A.xlsx = () => {
+  if (!S.data) return toast("Нет данных");
+  try {
+    const blob = buildXlsx(xlsxData()), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `Ссылки на релизы ${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Excel сохранён");
+  } catch (e) { toast("Не удалось собрать Excel: " + e.message); }
+};
