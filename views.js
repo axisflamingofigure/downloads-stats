@@ -121,7 +121,7 @@ function vOverview() {
     `<button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel со ссылками</button> <button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
   const pair = (a, b) => a && b ? `<div class="cols2">${a}${b}</div>` : (a || b);
-  return problemBanner(listRepos()) + hero + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
+  return oldBotBanner() + problemBanner(listRepos()) + hero + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
 }
 
 
@@ -266,6 +266,10 @@ function pinnedPanel(names) {
   const pn = names.filter(isPin); if (!pn.length) return "";
   const last = {}; lastDownloads(pn).forEach(x => last[x.r] = x.t);
   return panel("★ Закреплённые", `<div class="pins">${pn.map(r => { const t = dd(r, 0); return `<a href="#" class="pcard" data-act="rcard" data-r="${esc(r)}"><b>${esc(rname(r))}</b><span class="mut small">${esc(r.split("/")[0])}</span><div class="pv">${t ? (t.ap ? "~" : "") + fmt(t.v) : "—"}<small>сегодня</small></div><div class="mut small">всего ${fmt(totalOf(r))} · ${last[r] ? "скачали " + esc(whenStr(last[r])) : "скачиваний пока нет"}</div></a>`; }).join("")}</div>`);
+}
+function oldBotBanner() {
+  if (!S.data || S.data.fix) return "";
+  return `<div class="panel" style="border-color:var(--orange,#f5a623);margin-bottom:12px"><b style="color:var(--orange,#f5a623)">${icon("x")} Робот в репозитории устаревший</b><p style="margin:6px 0 0">Он ещё считает по-старому: при замене файла счётчик GitHub обнуляется, и скачивания пропадают. Загрузите в репозиторий новый файл <b>collect.py</b> из последнего обновления и запустите Actions → Collect → Run workflow. Эта надпись исчезнет, когда робот отработает по-новому.</p></div>`;
 }
 function problemBanner(names) {
   const bad = names.map(r => [r, repoProblem(r)]).filter(x => x[1]);
