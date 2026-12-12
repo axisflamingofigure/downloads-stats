@@ -435,9 +435,14 @@ def main():
         else:
             ok += 1
             total, cur, rl, aid, au = data
-            if not cur and rec["s"] and (rec.get("cur") or errs_old.get(repo, {}).get("c") == "empty"):
-                errs[repo] = {"c": "empty", "t": errs_old.get(repo, {}).get("t", now), "l": now, "n": 1}
-            if cur or required or rec["s"]:
+            if not cur and rec["s"] and (rec.get("aid") or errs_old.get(repo, {}).get("c") == "empty"):
+                # в релизах сейчас нет файлов (например, файл как раз заменяют): состояние не трогаем,
+                # чтобы после возвращения файлов не посчитать их заново; ошибку показываем, только если так 3 замера подряд
+                po = errs_old.get(repo, {})
+                n = po.get("n", 0) + 1 if po.get("c") == "empty" else 1
+                errs[repo] = {"c": "empty", "t": po.get("t", now) if po.get("c") == "empty" else now, "l": now, "n": n}
+                rec["s"].append([now, rec["s"][-1][1]])
+            elif cur or required or rec["s"]:
                 rec["s"].append([now, next_total(rec, total, aid)])
                 rec["aid"] = aid
                 rec["rt"] = total

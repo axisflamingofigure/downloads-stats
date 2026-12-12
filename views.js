@@ -274,7 +274,7 @@ function oldBotBanner() {
 function problemBanner(names) {
   const bad = names.map(r => [r, repoProblem(r)]).filter(x => x[1]);
   if (!bad.length) return "";
-  return `<div class="panel" style="border-color:var(--red,#e5484d);margin-bottom:12px"><b style="color:var(--red,#e5484d)">${icon("x")} Проблемы с репозиториями: ${bad.length}</b>${bad.map(([r, p]) => `<div style="margin-top:6px"><a href="#" data-act="rcard" data-r="${esc(r)}"><b>${esc(r)}</b></a> ${ghLink(r)} — ${esc(p.text)} <span class="mut small">· с ${esc(p.since)}</span></div>`).join("")}<p class="mut small" style="margin:8px 0 0">Статистика по ним больше не обновляется, накопленная история сохранена. Если репозиторий больше не нужен, уберите его в «Репозиториях» или удалите навсегда в «Настройках».</p></div>`;
+  return `<div class="panel" style="border-color:var(--red,#e5484d);margin-bottom:12px"><b style="color:var(--red,#e5484d)">${icon("x")} Проблемы с репозиториями: ${bad.length}</b>${bad.map(([r, p]) => `<div style="margin-top:6px"><a href="#" data-act="rcard" data-r="${esc(r)}"><b>${esc(r)}</b></a> ${ghLink(r)} — ${esc(p.text)} <span class="mut small">· с ${esc(p.since)}</span></div>`).join("")}<p class="mut small" style="margin:8px 0 0">Робот продолжает проверять эти репозитории, накопленная история сохранена. Если проблема исчезнет (например, вы загрузили файл), надпись пропадёт сама. Если репозиторий больше не нужен, уберите его в «Репозиториях» или удалите навсегда в «Настройках».</p></div>`;
 }
 function feedEvents(names, t0, t1) {
   const ev = [];

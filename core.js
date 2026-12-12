@@ -257,7 +257,7 @@ function repoProblem(r) {
   if (e.c === 404) text = "не найден: удалён, переименован или стал приватным";
   else if (e.c === 451) text = "заблокирован по юридическим причинам";
   else if (e.c === 403) text = "доступ закрыт или репозиторий заблокирован";
-  else if (e.c === "empty") text = "в релизах не осталось файлов (релизы или файлы удалены)";
+  else if (e.c === "empty") { if (e.n < 3) return null; text = "в релизах нет файлов (удалены или ещё не загружены)"; }
   else { if (e.n < 3) return null; text = "GitHub не отвечает или вернул ошибку" + (typeof e.c === "number" ? " " + e.c : ""); hard = false; }
   return { text, since, hard, c: e.c };
 }
