@@ -9,6 +9,7 @@
 Строки с # игнорируются.
 """
 import base64
+import calendar
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ KEEP_FINE = 7 * 86400         # все замеры хранятся 7 суто�
 KEEP_HOURLY = 120 * 86400     # почасовые точки хранятся 120 суток, дальше по одной в сутки
 FILE_GAP = 20 * 3600          # данные по файлам снимаем не чаще раза в ~сутки
 FILE_MAX = 1000               # максимум снимков по файлам на репозиторий
+GONE_KEEP = 7 * 86400         # сколько помнить счётчики пропавших файлов (на случай сбоя GitHub)
 ITER = 200000
 PLAIN = os.path.join("data", "history.json")
 ENC = os.path.join("data", "history.enc")
@@ -155,14 +157,14 @@ def fetch_all(url, token):
 
 def iso_ts(s):
     try:
-        return int(time.mktime(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))) - time.timezone
+        return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
     except Exception:
         return None
 
 
 def fetch_repo(repo, token):
-    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}}, aid{id:count}, au{tag:{asset:[создан, обновлён]}})"""
-    total, cur, rl, aid, au = 0, {}, {}, {}, {}
+    """-> (total, cur{tag:{asset:count}}, rl{tag:{t,n}}, assets[(tag, имя, id, count)], au{tag:{asset:[создан, обновлён]}})"""
+    total, cur, rl, aid, au = 0, {}, {}, [], {}
     for rel in fetch_all(f"{API}/repos/{repo}/releases?per_page=100", token):
         tag = rel.get("tag_name") or str(rel.get("id"))
         rl[tag] = {"t": iso_ts(rel.get("published_at") or rel.get("created_at") or ""),
@@ -170,8 +172,7 @@ def fetch_repo(repo, token):
         for a in rel.get("assets", []):
             total += a["download_count"]
             cur.setdefault(tag, {})[a["name"]] = a["download_count"]
-            if a.get("id") is not None:
-                aid[str(a["id"])] = a["download_count"]
+            aid.append((tag, a["name"], str(a.get("id") or f"{tag}/{a['name']}"), a["download_count"]))
             au.setdefault(tag, {})[a["name"]] = [iso_ts(a.get("created_at") or ""), iso_ts(a.get("updated_at") or "")]
     return total, cur, rl, aid, au
 
@@ -198,20 +199,47 @@ def thin(snaps, now):
     return out
 
 
-def next_total(rec, total, aid):
-    """Накопительный счётчик: растёт на приращения по каждому файлу, поэтому замена или удаление
-    файла (счётчик сбрасывается) не уменьшает сумму и не стирает скачивания."""
+def advance(rec, total, cur, assets, now):
+    """Главный подсчёт. Возвращает (накопительная сумма репозитория, накопительные числа по файлам).
+
+    GitHub отдаёт только текущий счётчик каждого файла. Мы помним счётчик каждого файла по его id
+    и прибавляем только прирост. Заменённый файл получает новый id и считается с нуля, а всё, что
+    уже набрано, остаётся. Счётчики пропавших файлов помним ещё неделю: если GitHub на минуту
+    «потерял» файл и вернул его, мы не посчитаем его скачивания второй раз."""
     s = rec["s"]
-    if not s:
-        return total
+    base = rec.get("tot", s[-1][1] if s else None)
     prev = rec.get("aid")
-    if prev is None:                      # данные старого формата: считаем по общей сумме
-        return s[-1][1] + max(0, total - rec.get("rt", s[-1][1]))
-    inc = 0
-    for k, c in aid.items():
-        p = prev.get(k)
-        inc += c - p if p is not None and c >= p else c
-    return s[-1][1] + inc
+    cc = rec.get("cc")
+    if cc is None:
+        cc = {t: dict(a) for t, a in (rec.get("cur") or {}).items()}
+    if base is None:                       # самый первый замер: берём как есть
+        tot = total
+        cc = {t: dict(a) for t, a in cur.items()}
+    elif prev is None:                     # история старого формата: один раз считаем по именам файлов
+        tot = base + max(0, total - rec.get("rt", base))
+        raw_prev = rec.get("raw")
+        if raw_prev is None:
+            raw_prev = rec.get("cur") or {}
+        for tag, name, _, cnt in assets:
+            cc.setdefault(tag, {})[name] = bump(raw_prev.get(tag, {}).get(name), cnt, cc.get(tag, {}).get(name))
+    else:
+        tot = base
+        for tag, name, i, cnt in assets:
+            p = prev.get(i)
+            d = cnt if p is None else max(0, cnt - p)
+            tot += d
+            cc.setdefault(tag, {})[name] = cc.get(tag, {}).get(name, 0) + d
+    present = {i: cnt for _, _, i, cnt in assets}
+    mem, gone = dict(prev or {}), rec.get("ag") or {}
+    for i in list(mem):
+        if i in present:
+            gone.pop(i, None)
+        elif now - gone.setdefault(i, now) > GONE_KEEP:
+            del mem[i]
+            del gone[i]
+    mem.update(present)
+    rec["aid"], rec["ag"], rec["tot"], rec["rt"], rec["cc"], rec["raw"] = mem, gone, tot, total, cc, cur
+    return tot, {t: {n: cc[t][n] for n in a} for t, a in cur.items()}
 
 
 def bump(prev, cnt, base):
@@ -221,25 +249,6 @@ def bump(prev, cnt, base):
     if prev is not None and cnt >= prev:
         return base + cnt - prev
     return base + cnt
-
-
-def file_cum(rec, cur):
-    """cur — сырые счётчики GitHub. Возвращает накопительные (переживают замену файла), сырые храним в rec["raw"]."""
-    raw_prev = rec.get("raw")
-    if raw_prev is None:
-        raw_prev = rec.get("cur") or {}
-    cc = rec.get("cc")
-    if cc is None:
-        cc = {t: dict(a) for t, a in (rec.get("cur") or {}).items()}
-    out = {}
-    for tag, assets in cur.items():
-        for name, cnt in assets.items():
-            v = bump(raw_prev.get(tag, {}).get(name), cnt, cc.get(tag, {}).get(name))
-            cc.setdefault(tag, {})[name] = v
-            out.setdefault(tag, {})[name] = v
-    rec["cc"] = cc
-    rec["raw"] = cur
-    return out
 
 
 def repair(rec):
@@ -404,7 +413,7 @@ def main():
         try:
             return repo, fetch_repo(repo, token), None
         except urllib.error.HTTPError as e:
-            if e.code == 403 and e.headers.get("X-RateLimit-Remaining") == "0":
+            if e.code in (403, 429) and (e.headers.get("X-RateLimit-Remaining") == "0" or e.headers.get("Retry-After")):
                 return repo, None, {"c": "limit", "m": "лимит запросов GitHub"}
             return repo, None, {"c": e.code, "m": str(e)}
         except Exception as e:
@@ -441,13 +450,12 @@ def main():
                 po = errs_old.get(repo, {})
                 n = po.get("n", 0) + 1 if po.get("c") == "empty" else 1
                 errs[repo] = {"c": "empty", "t": po.get("t", now) if po.get("c") == "empty" else now, "l": now, "n": n}
-                rec["s"].append([now, rec["s"][-1][1]])
+                rec["s"].append([now, rec.get("tot", rec["s"][-1][1])])
             elif cur or required or rec["s"]:
-                rec["s"].append([now, next_total(rec, total, aid)])
-                rec["aid"] = aid
-                rec["rt"] = total
+                tot, cum = advance(rec, total, cur, aid, now)
+                rec["s"].append([now, tot])
                 rec["au"] = au
-                update_files(rec, file_cum(rec, cur), rl, now)
+                update_files(rec, cum, rl, now)
         rec["s"] = thin(rec["s"], now)
         if rec["s"]:
             repos[repo] = rec
