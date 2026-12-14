@@ -102,7 +102,7 @@ function vOverview() {
   const days = daysAvailable(names);
   const n = Math.min(V.ov.range, Math.max(days, 2));
   const card = (href, ic, cls, t, p, mini) => `<a class="card" href="#/${href}"><div class="tile ${cls}">${icon(ic)}</div><div><h3>${t}</h3><p>${p}</p><div class="mini">${mini}</div></div></a>`;
-  const hero = `<section class="hero"><p>Скачиваний сегодня${S.list === "*" ? "" : ` · ${esc(curList())}`}</p><h1>${apx}${fmt(today)}</h1>
+  const hero = `<section class="hero"><p>Скачиваний сегодня${S.list === "*" ? "" : ` · ${esc(curList())}`}</p><h1>${apx}${fmt(today)}</h1>${heroGoal()}
   <div class="sub"><div><b>${fmt(yest)}</b><span>вчера</span></div><div><b>${fmt1(avg7)}</b><span>в день за 7 дней</span></div><div><b>${fmt(tot)}</b><span>всего</span></div><div><b>${names.length}</b><span>репозиториев</span></div></div>
   <div class="btns"><a class="btn primary" href="#/analytics">${icon("chart")} Аналитика</a>${S.ro ? "" : `<a class="btn" href="#/repos">${icon("plus")} Добавить репозиторий</a>`}</div></section>`;
   const cards = `<div class="grid">
@@ -826,6 +826,25 @@ const goalsSet = a => LS.set("rs.goals", JSON.stringify(a));
 const goalNames = g => g.repo === "*" ? Object.keys(S.data.repos) : Object.keys(S.data.repos).filter(r => lc(r) === lc(g.repo));
 function niceNext(n) { for (let p = 1; ; p *= 10) for (const m of [1, 2, 5]) if (m * p > n) return m * p; }
 const fLong = d => d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+function goalDay(g) {
+  const names = goalNames(g), today = dayTotal(names, 0) || 0, avg = avgDays(names, 1, 7) || 0, pct = today / g.target * 100;
+  const o = { names, today, avg, pct, done: today >= g.target, rem: Math.max(0, g.target - today), day: true };
+  // прогноз к концу дня: какую долю суток набирали в это же время за прошлые 7 дней
+  const el = S.nowS - midnight(0), at = (r, t) => { const s = rec(r).s; return s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0; };
+  let part = 0, whole = 0;
+  for (let j = 1; j <= 7; j++) { for (const r of names) { part += at(r, midnight(j) + el) - at(r, midnight(j)); whole += at(r, midnight(j - 1)) - at(r, midnight(j)); } }
+  const share = whole > 0 ? part / whole : 0;
+  o.proj = share >= .15 ? Math.max(today, Math.round(today / share)) : null;
+  o.hist = []; for (let j = 14; j >= 1; j--) o.hist.push(dayTotal(names, j));
+  o.streak = 0; for (let j = 1; j <= 60; j++) { const t = dayTotal(names, j); if (t != null && t >= g.target) o.streak++; else break; }
+  o.st = o.done ? "done" : (o.proj != null && o.proj >= g.target ? "ok" : o.proj != null ? "warn" : "gray");
+  o.note = o.done ? "Цель дня выполнена" : o.proj == null ? "Прогноз появится ближе к вечеру" : o.proj >= g.target ? "К концу дня выходите на цель, если день пойдёт как обычно" : "При обычном темпе к концу дня будет около " + fmt(o.proj) + ", не хватает " + fmt(g.target - o.proj);
+  return o;
+}
+function dayBars(g, o) {
+  const W = 300, H = 46, n = o.hist.length, bw = W / n, mx = Math.max(g.target, ...o.hist.map(x => x || 0)) * 1.05 || 1;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:56px;display:block">${o.hist.map((x, i) => { const h = x == null ? 0 : Math.max(1, x / mx * (H - 2)); return `<rect x="${(i * bw + 1.5).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(bw - 3).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${x != null && x >= g.target ? "var(--green)" : "var(--blue)"}" opacity="${x != null && x >= g.target ? 1 : .5}"/>`; }).join("")}<line x1="0" x2="${W}" y1="${(H - g.target / mx * (H - 2)).toFixed(1)}" y2="${(H - g.target / mx * (H - 2)).toFixed(1)}" stroke="var(--green)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg><div class="mut small" style="display:flex;justify-content:space-between"><span>14 дней назад</span><span>вчера</span></div>`;
+}
 function goalCalc(g) {
   const names = goalNames(g), cur = sumTotals(names), rate = Math.max(0, avgDays(names, 1, 7) || 0), rem = g.target - cur;
   const o = { names, cur, rate, rem, pct: Math.min(100, cur / g.target * 100), done: rem <= 0, st: "ok", note: "" };
@@ -850,6 +869,7 @@ function goalChart(g, o) {
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:110px;display:block"><line x1="${P}" x2="${W - P}" y1="${Y(g.target).toFixed(1)}" y2="${Y(g.target).toFixed(1)}" stroke="var(--green)" stroke-dasharray="3 4"/><path d="${line}" stroke="var(--blue)" stroke-width="2.2" fill="none"/>${proj}</svg><div class="mut small" style="display:flex;justify-content:space-between"><span>30 дней назад</span><span>сегодня</span><span>прогноз → цель ${fmt(g.target)}</span></div>`;
 }
 function goalCard(g) {
+  if (g.type === "day") return goalDayCard(g);
   const o = goalCalc(g), scope = g.repo === "*" ? "Все репозитории" : g.repo;
   const badge = { done: ["Достигнута", "var(--green)"], ok: ["В графике", "var(--green)"], warn: ["Отстаёте", "var(--orange)"], bad: ["Срок прошёл", "var(--red)"], gray: ["Нет прироста", "var(--mut)"] }[o.st];
   return `<section class="panel goal"><div class="ph"><h2>${esc(g.name || "Цель: " + fmt(g.target))}</h2><span class="badge" style="color:${badge[1]};border-color:${badge[1]}">${badge[0]}</span><span class="sp"></span><span class="mut small">${esc(scope)}${g.date ? " · до " + esc(fLong(new Date(g.date + "T12:00:00"))) : ""}</span>${S.ro ? "" : `<button class="btn sm" data-act="goalrm" data-id="${g.id}" title="Удалить цель">${icon("x")}</button>`}</div>
@@ -858,19 +878,34 @@ function goalCard(g) {
   <div class="gmeta"><div><b>${o.done ? "0" : fmt(o.rem)}</b><span>осталось</span></div><div><b>${fmt1(o.rate)}</b><span>в день, средний за 7 дней</span></div><div><b>${o.done ? "—" : o.eta ? esc(o.days > 730 ? "более 2 лет" : fLong(o.eta)) : "—"}</b><span>прогноз достижения${o.eta && !o.done && o.days <= 730 ? ` (через ${Math.ceil(o.days)} дн.)` : ""}</span></div></div>
   <p class="small" style="margin:8px 0">${esc(o.note)}</p>${o.done ? "" : goalChart(g, o)}</section>`;
 }
+function goalDayCard(g) {
+  const o = goalDay(g), scope = g.repo === "*" ? "Все репозитории" : g.repo;
+  const badge = { done: ["Выполнена", "var(--green)"], ok: ["В графике", "var(--green)"], warn: ["Отстаёте", "var(--orange)"], gray: ["Идёт день", "var(--mut)"] }[o.st];
+  return `<section class="panel goal"><div class="ph"><h2>${esc(g.name || "Цель на день: " + fmt(g.target))}</h2><span class="badge" style="color:${badge[1]};border-color:${badge[1]}">${badge[0]}</span><span class="badge">на день</span><span class="sp"></span><span class="mut small">${esc(scope)}</span>${S.ro ? "" : `<button class="btn sm" data-act="goalrm" data-id="${g.id}" title="Удалить цель">${icon("x")}</button>`}</div>
+  <div class="gnum"><b>${fmt(o.today)}</b><span>из ${fmt(g.target)} сегодня</span><em style="${o.done ? "color:var(--green)" : ""}">${Math.floor(o.pct)}%</em></div>
+  <div class="gbar ${o.done ? "full" : ""}"><i style="width:${Math.min(100, o.pct).toFixed(1)}%"></i></div>
+  <div class="gmeta"><div><b>${fmt(o.rem)}</b><span>осталось до цели</span></div><div><b>${fmt1(o.avg)}</b><span>в день, средний за 7 дней</span></div><div><b>${o.proj != null ? fmt(o.proj) : "—"}</b><span>прогноз к концу дня</span></div><div><b>${o.streak}</b><span>${o.streak === 1 ? "день" : "дн."} подряд с выполненной целью</span></div></div>
+  <p class="small" style="margin:8px 0">${esc(o.note)}</p>${dayBars(g, o)}</section>`;
+}
+/* шкала цели дня прямо под главной цифрой */
+function heroGoal() {
+  const g = goalsGet().find(x => x.type === "day"); if (!g || !S.data) return "";
+  const o = goalDay(g);
+  return `<a class="hgoal" href="#/goals" title="${esc(o.note)}"><span>Цель дня <b>${fmt(g.target)}</b>${g.repo !== "*" ? ` · ${esc(rname(g.repo))}` : ""}</span><div class="gbar ${o.done ? "full" : ""}"><i style="width:${Math.min(100, o.pct).toFixed(1)}%"></i></div><b class="hp">${Math.floor(o.pct)}%</b></a>`;
+}
 function goalsMini() {
-  const gs = goalsGet().slice(0, 2); if (!gs.length || !S.data) return "";
-  return panel(`${icon("target")} Цели`, gs.map(g => { const o = goalCalc(g); return `<div class="gmini"><div class="row" style="justify-content:space-between"><b>${esc(g.name || "Цель: " + fmt(g.target))}</b><span class="mut small">${fmt(o.cur)} из ${fmt(g.target)} · ${Math.floor(o.pct)}%${o.eta && !o.done && o.days <= 730 ? " · прогноз " + esc(o.eta.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" })) : ""}</span></div><div class="gbar"><i style="width:${o.pct.toFixed(1)}%"></i></div></div>`; }).join(""), `<a class="btn sm" href="#/goals">Все цели</a>`);
+  const hg = goalsGet().find(x => x.type === "day"), gs = goalsGet().filter(x => x !== hg && x.id !== (hg || {}).id).slice(0, 2); if (!gs.length || !S.data) return "";
+  return panel(`${icon("target")} Цели`, gs.map(g => { if (g.type === "day") { const o = goalDay(g); return `<div class="gmini"><div class="row" style="justify-content:space-between"><b>${esc(g.name || "Цель на день: " + fmt(g.target))}</b><span class="mut small">${fmt(o.today)} из ${fmt(g.target)} сегодня · ${Math.floor(o.pct)}%</span></div><div class="gbar"><i style="width:${Math.min(100, o.pct).toFixed(1)}%"></i></div></div>`; } const o = goalCalc(g); return `<div class="gmini"><div class="row" style="justify-content:space-between"><b>${esc(g.name || "Цель: " + fmt(g.target))}</b><span class="mut small">${fmt(o.cur)} из ${fmt(g.target)} · ${Math.floor(o.pct)}%${o.eta && !o.done && o.days <= 730 ? " · прогноз " + esc(o.eta.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" })) : ""}</span></div><div class="gbar"><i style="width:${o.pct.toFixed(1)}%"></i></div></div>`; }).join(""), `<a class="btn sm" href="#/goals">Все цели</a>`);
 }
 function vGoals() {
   const gs = goalsGet(), all = Object.keys(S.data.repos), cur = sumTotals(all);
-  const sug = [niceNext(cur), niceNext(niceNext(cur))];
-  const form = S.ro ? "" : panel(`${icon("plus")} Новая цель`, `<div class="gform"><label>Для чего<select id="gscope"><option value="*">Все репозитории (${all.length})</option>${all.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select></label><label>Сколько скачиваний<input id="gtarget" type="number" min="1" step="1" placeholder="например ${fmt(sug[0])}"></label><label>Название, если нужно<input id="gname" type="text" placeholder="Например: 10 тысяч за год"></label><label>Срок, если нужен<input id="gdate" type="date"></label></div><div class="row" style="margin-top:10px;align-items:center"><button class="btn primary" data-act="goaladd">${icon("plus")} Добавить цель</button><span class="mut small">Быстро:</span>${sug.map(t => `<button class="btn sm" data-act="goalsug" data-t="${t}">${fmt(t)}</button>`).join("")}</div><p class="mut small" style="margin:10px 0 0">Считаются все скачивания за всё время. Прогноз строится по среднему приросту за последние 7 дней. Цели хранятся в этом браузере.</p>`);
+  const sug = [niceNext(cur), niceNext(niceNext(cur))], avgAll = avgDays(all, 1, 7) || 0, sugD = [niceNext(Math.round(avgAll)), niceNext(niceNext(Math.round(avgAll)))];
+  const form = S.ro ? "" : panel(`${icon("plus")} Новая цель`, `<div class="gform"><label>Тип цели<select id="gtype"><option value="day">На день (сколько скачиваний в день)</option><option value="total">На всё время (набрать общее число)</option></select></label><label>Для чего<select id="gscope"><option value="*">Все репозитории (${all.length})</option>${all.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select></label><label>Сколько скачиваний<input id="gtarget" type="number" min="1" step="1" placeholder="например ${fmt(sugD[0])} в день"></label><label>Название, если нужно<input id="gname" type="text" placeholder="Например: 10 тысяч за год"></label><label>Срок (только для цели на всё время)<input id="gdate" type="date"></label></div><div class="row" style="margin-top:10px;align-items:center"><button class="btn primary" data-act="goaladd">${icon("plus")} Добавить цель</button><span class="mut small">Быстро, на день:</span>${sugD.map(t => `<button class="btn sm" data-act="goalsug" data-t="${t}" data-ty="day">${fmt(t)}</button>`).join("")}<span class="mut small">на всё время:</span>${sug.map(t => `<button class="btn sm" data-act="goalsug" data-t="${t}" data-ty="total">${fmt(t)}</button>`).join("")}</div><p class="mut small" style="margin:10px 0 0">Цель на день сравнивается с числом скачиваний за сегодня, цель на всё время с общей суммой. Прогноз строится по среднему приросту за последние 7 дней. Цели хранятся в этом браузере.</p>`);
   return (gs.length ? gs.map(goalCard).join("") : `<section class="panel"><p style="margin:0">Целей пока нет. Задайте число скачиваний, и сайт покажет прогресс и когда вы его достигнете.</p></section>`) + form;
 }
 A.goaladd = () => {
   const t = Math.round(+$("#gtarget").value); if (!(t > 0)) return toast("Впишите число скачиваний");
-  const a = goalsGet(); a.push({ id: Date.now(), repo: $("#gscope").value, target: t, name: $("#gname").value.trim(), date: $("#gdate").value || "" }); goalsSet(a); render(); toast("Цель добавлена");
+  const a = goalsGet(); a.push({ id: Date.now(), type: $("#gtype").value, repo: $("#gscope").value, target: t, name: $("#gname").value.trim(), date: $("#gdate").value || "" }); goalsSet(a); render(); toast("Цель добавлена");
 };
-A.goalsug = el => { const a = goalsGet(); a.push({ id: Date.now(), repo: "*", target: +el.dataset.t, name: "", date: "" }); goalsSet(a); render(); };
+A.goalsug = el => { const a = goalsGet(); a.push({ id: Date.now(), type: el.dataset.ty || "total", repo: "*", target: +el.dataset.t, name: "", date: "" }); goalsSet(a); render(); };
 A.goalrm = el => { if (!confirm("Удалить цель?")) return; goalsSet(goalsGet().filter(g => String(g.id) !== el.dataset.id)); render(); };

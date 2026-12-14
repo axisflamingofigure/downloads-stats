@@ -174,3 +174,8 @@ body.compact .rc{padding:7px 10px;margin-bottom:6px}
 .gform{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.gform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
 .gmini{margin:6px 0 10px}.gmini .gbar{margin-top:6px}
 .gform input,.gform select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;min-width:0;width:100%;box-sizing:border-box}.gform input[type=date]{color-scheme:dark}:root[data-theme=light] .gform input[type=date]{color-scheme:light}
+
+.hgoal{display:flex;align-items:center;gap:12px;margin:6px 0 4px;max-width:560px;color:var(--text);text-decoration:none}
+.hgoal>span{font-size:13px;color:var(--mut);white-space:nowrap}.hgoal>span b{color:var(--text)}.hgoal .gbar{flex:1;height:12px}.hgoal .hp{font:700 16px ui-monospace,Menlo,monospace;color:var(--blue);min-width:44px;text-align:right}
+.gbar.full i{background:var(--green)}.hgoal .gbar.full~.hp{color:var(--green)}
+@media(max-width:480px){.hgoal{flex-wrap:wrap}.hgoal .gbar{order:3;flex-basis:100%}.hgoal .hp{margin-left:auto}}
