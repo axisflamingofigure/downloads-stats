@@ -166,3 +166,11 @@ body.compact .pcard{padding:8px 10px}body.compact .pcard .pv{font-size:20px;marg
 body.compact .rc{padding:7px 10px;margin-bottom:6px}
 .cols2>.panel:last-child:nth-child(odd){grid-column:1/-1}
 @media(max-width:600px){.pins{grid-template-columns:1fr 1fr;gap:8px}.pcard{padding:9px 10px}.pcard .pv{font-size:20px}.pcard .small{font-size:11px}}
+
+/* цели */
+.gnum{display:flex;align-items:baseline;gap:10px;margin:4px 0 8px}.gnum b{font:700 34px/1 ui-monospace,Menlo,monospace}.gnum span{color:var(--mut)}.gnum em{margin-left:auto;font:700 20px ui-monospace,Menlo,monospace;color:var(--blue);font-style:normal}
+.gbar{height:10px;border-radius:99px;background:var(--card2);border:1px solid var(--line);overflow:hidden}.gbar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.gmeta{display:flex;gap:28px;flex-wrap:wrap;margin-top:12px}.gmeta b{display:block;font:700 18px/1.15 ui-monospace,Menlo,monospace}.gmeta span{color:var(--mut);font-size:11px}
+.gform{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.gform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.gmini{margin:6px 0 10px}.gmini .gbar{margin-top:6px}
+.gform input,.gform select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;min-width:0;width:100%;box-sizing:border-box}.gform input[type=date]{color-scheme:dark}:root[data-theme=light] .gform input[type=date]{color-scheme:light}
