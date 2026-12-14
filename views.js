@@ -468,8 +468,12 @@ function first7(R, tag, t) {
   return { v: at(Math.min(end, last[0])), done: last[0] >= end };
 }
 function relList(R) {
-  const rl = R.rl || {}, tags = new Set([...Object.keys(rl), ...Object.keys(R.cur || {})]);
-  return [...tags].map(tag => ({ tag, name: (rl[tag] || {}).n || tag, t: (rl[tag] || {}).t || 0, files: (R.cur || {})[tag] || {} })).sort((a, b) => b.t - a.t);
+  const rl = R.rl || {}, tags = new Set([...Object.keys(rl), ...Object.keys(R.cur || {}), ...Object.keys(R.cc || {})]);
+  return [...tags].map(tag => {
+    const files = (R.cur || {})[tag] || {}, all = (R.cc || {})[tag] || files;
+    const gone = Object.entries(all).filter(([n]) => !(n in files)).reduce((a, [, c]) => a + c, 0);
+    return { tag, name: (rl[tag] || {}).n || tag, t: (rl[tag] || {}).t || 0, files, dl: relTotal(R, tag), gone, dead: !!R.rl && !rl[tag] };
+  }).sort((a, b) => b.t - a.t);
 }
 function vReleases() {
   const names = activeRepos(); if (!names.length) return noData();
@@ -714,7 +718,7 @@ function repoCardHtml(r) {
   const au = R.au || {};
   const rows = shown.map(x => {
     const names = Object.keys(x.files).sort((a, b) => x.files[b] - x.files[a]);
-    return `<tr class="rel"><td colspan="4"><b>${esc(x.name)}</b>${x.name !== x.tag ? ` <span class="mut">${esc(x.tag)}</span>` : ""} <span class="mut small">${x.t ? "· " + esc(fTs(x.t)) : ""}</span></td></tr>` + (names.length ? names.map(n => {
+    return `<tr class="rel"><td colspan="4"><b>${esc(x.name)}</b>${x.name !== x.tag ? ` <span class="mut">${esc(x.tag)}</span>` : ""} <span class="mut small">${x.t ? "· " + esc(fTs(x.t)) : ""}${x.dead ? " · релиз удалён" : ""}</span> <span class="mut small">· всего скачали <b style="color:var(--text)">${fmt(x.dl)}</b></span></td></tr>` + (x.gone ? `<tr><td class="name mut" style="text-align:left;padding-left:14px">заменённые и удалённые файлы</td><td><b>${fmt(x.gone)}</b></td><td class="mut small" colspan="2" style="text-align:left">учтены в сумме релиза</td></tr>` : "") + (names.length ? names.map(n => {
       const a = (au[x.tag] || {})[n] || [], up = Math.max(a[0] || 0, a[1] || 0), lastT = fileLast(R, x.tag, n);
       return `<tr><td class="name" style="text-align:left;padding-left:14px"><a href="https://github.com/${esc(r)}/releases/download/${encodeURIComponent(x.tag)}/${encodeURIComponent(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td><b>${fmt(x.files[n])}</b></td><td class="mut small" style="text-align:left">${up ? "обновлён " + esc(fTime(up)) : "время обновления неизвестно"}</td><td class="mut small" style="text-align:left">${lastT ? "скачивали ≈ " + esc(fTime(lastT)) : "—"}</td></tr>`;
     }).join("") : `<tr><td colspan="4" class="mut small" style="padding-left:14px">В релизе нет файлов</td></tr>`);
@@ -793,8 +797,8 @@ function xlsxData() {
     const R = rec(r), rels = relList(R), su = statsUrl(r);
     byRepo.push([{ b: 1, v: rname(r) }, { b: 1, v: r }, { b: 1, v: "" }]);
     if (!rels.length) byRepo.push(["нет релизов"]);
-    for (const x of rels) {
-      const ru = `https://github.com/${r}/releases/tag/${encodeURIComponent(x.tag)}`, dl = Object.values(x.files).reduce((a, b) => a + b, 0);
+    for (const x of rels.filter(y => !y.dead)) {
+      const ru = `https://github.com/${r}/releases/tag/${encodeURIComponent(x.tag)}`, dl = x.dl;
       byRepo.push([{ u: ru }, { u: su }, x.name !== x.tag ? x.name : "", dstr(x.t), dl]);
       flat.push([r, x.tag, { u: ru }, { u: su }, dstr(x.t), dl]);
     }

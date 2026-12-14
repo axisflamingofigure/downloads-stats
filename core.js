@@ -315,13 +315,15 @@ function totalAtEnd(names, j) {
 const daysAvailable = names => { let mn = Infinity; names.forEach(r => { const s = rec(r).s; if (s.length) mn = Math.min(mn, s[0][0]); }); return mn === Infinity ? 0 : Math.ceil((S.nowS - mn) / DAY) + 1; };
 function growthSince(name) { const s = rec(name).s; return s.length ? s[s.length - 1][1] - s[0][1] : 0; }
 /* свежие релизы: опубликованы менее суток назад. -> [{repo,tag,name,t,dl}] */
+/* скачивания релиза = сумма по всем его файлам, включая заменённые и удалённые (rec.cc копит их) */
+const relTotal = (R, tag) => Object.values(((R.cc || {})[tag]) || ((R.cur || {})[tag]) || {}).reduce((a, b) => a + b, 0);
 function freshReleases(names, hours = 24) {
   const out = [];
   for (const r of names) {
     const R = rec(r); if (!R.rl) continue;
     for (const [tag, x] of Object.entries(R.rl)) {
       if (x.t && S.nowS - x.t < hours * 3600 && S.nowS - x.t >= 0) {
-        const dl = Object.values((R.cur || {})[tag] || {}).reduce((a, b) => a + b, 0);
+        const dl = relTotal(R, tag);
         out.push({ repo: r, tag, name: x.n, t: x.t, dl });
       }
     }
