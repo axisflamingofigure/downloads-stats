@@ -101,16 +101,7 @@ function vOverview() {
   const leader = names.map(r => [r, (dd(r, 0) || { v: 0 }).v]).sort((a, b) => b[1] - a[1])[0];
   const days = daysAvailable(names);
   const n = Math.min(V.ov.range, Math.max(days, 2));
-  const card = (href, ic, cls, t, p, mini) => `<a class="card" href="#/${href}"><div class="tile ${cls}">${icon(ic)}</div><div><h3>${t}</h3><p>${p}</p><div class="mini">${mini}</div></div></a>`;
-  const hero = `<section class="hero"><p>Скачиваний сегодня${S.list === "*" ? "" : ` · ${esc(curList())}`}</p><h1>${apx}${fmt(today)}</h1>${heroGoal()}
-  <div class="sub"><div><b>${fmt(yest)}</b><span>вчера</span></div><div><b>${fmt1(avg7)}</b><span>в день за 7 дней</span></div><div><b>${fmt(tot)}</b><span>всего</span></div><div><b>${names.length}</b><span>репозиториев</span></div></div>
-  <div class="btns"><a class="btn primary" href="#/analytics">${icon("chart")} Аналитика</a>${S.ro ? "" : `<a class="btn" href="#/repos">${icon("plus")} Добавить репозиторий</a>`}</div></section>`;
-  const cards = `<div class="grid">
-   ${card("repos", "list", "t-green", "Репозитории", "Список, добавление и рост", `${names.length} в списке`)}
-   ${card("trends", "trend", "t-teal", "Тренды", "Лидеры, всплески и падения", leader && leader[1] > 0 ? `${esc(rname(leader[0]))}: +${fmt(leader[1])} сегодня` : "Пока без лидера")}
-   ${card("analytics", "chart", "t-orange", "Аналитика", "График как в YouTube Analytics", `${fmt1(avg7)} в день`)}
-   ${card("search", "search", "t-purple", "Поиск", "Любой репозиторий GitHub", "Смотреть и добавлять")}
-   ${S.ro ? "" : card("settings", "sliders", "t-gray", "Настройки", "Токен, резерв, оформление", `обновлено ${ago(S.ref)}`)}</div>`;
+  const bento = bentoHtml(names, today, yest, avg7, tot, apx, leader);
   const freshHtml = fresh.length ? panel(`${icon("zap")} Свежие релизы`, `<div class="scroll"><table><thead><tr><th>Релиз</th><th>Опубликован</th><th>Скачали</th></tr></thead><tbody>${fresh.map(f => `<tr><td>${repoLink(f.repo)} <span class="mut">${esc(f.tag)}</span></td><td>${ago(f.t)}</td><td><b>${fmt(f.dl)}</b></td></tr>`).join("")}</tbody></table></div><p class="mut small" style="margin:8px 0 0">Это точное число скачиваний с момента публикации релиза.</p>`) : "";
   const lastL = lastDownloads(names), shownL = V.ov.feedAll ? lastL : lastL.slice(0, 8);
   const feedHtml = panel(`${icon("clock")} Последние скачивания`, lastTable(shownL) + (lastL.length > 8 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="feedmore">${V.ov.feedAll ? "Свернуть" : "Показать все (" + lastL.length + ")"}</button></div>` : "") + FEED_NOTE, `<button class="btn sm" data-act="feedrefresh">${icon("refresh")} Обновить</button>`);
@@ -121,7 +112,7 @@ function vOverview() {
     `<button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel со ссылками</button> <button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
   const pair = (a, b) => a && b ? `<div class="cols2">${a}${b}</div>` : (a || b);
-  return oldBotBanner() + problemBanner(listRepos()) + hero + goalsMini() + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
+  return oldBotBanner() + problemBanner(listRepos()) + bento + goalsMini() + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
 }
 
 
@@ -154,12 +145,13 @@ function insightsHtml(names) {
   names.forEach(r => Object.values(rec(r).cur || {}).forEach(t => Object.entries(t).forEach(([n, c]) => { files[n] = (files[n] || 0) + c; })));
   const fl = Object.entries(files).sort((a, b) => b[1] - a[1]).slice(0, 5), ft = Object.values(files).reduce((a, b) => a + b, 0) || 1, mxf = fl.length ? fl[0][1] : 1;
   const left = panel("Что качают сегодня", (flags.length ? `<div class="row" style="margin-bottom:8px">${flags.slice(0, 4).join("")}</div>` : "") +
-    (lead.length ? lead.map((x, i) => `<div class="res"><span class="badge">${i + 1}</span><div class="sp">${repoLink(x.r)}<p>${fileHint(x.r)}</p></div><div style="width:70px;flex:none"><div class="bar" style="min-width:0"><i style="width:${Math.max(4, x.v / mxl * 100)}%"></i></div></div><b style="min-width:50px;text-align:right">+${fmt(x.v)}</b></div>`).join("") : '<div class="empty">Сегодня пока без скачиваний</div>'));
-  const right = panel("Какие файлы скачивают чаще", fl.length ? fl.map(([n, c]) => `<div class="res"><div class="sp" title="${esc(n)}">${esc(n)}</div><div style="width:70px;flex:none"><div class="bar" style="min-width:0"><i style="width:${Math.max(4, c / mxf * 100)}%"></i></div></div><b style="min-width:62px;text-align:right">${Math.round(c / ft * 100)}%</b></div>`).join("") + '<p class="mut small" style="margin:6px 0 0">Доля от всех скачиваний файлов за всё время.</p>' : '<div class="empty">Появится после первого сбора по файлам</div>');
+    (lead.length ? lead.map((x, i) => `<div class="res"><span class="badge">${i + 1}</span><div class="sp">${repoLink(x.r)}<p>${fileHint(x.r)}</p></div><div style="width:70px;flex:none"><div class="bv" style="min-width:0"><i style="width:${Math.max(4, x.v / mxl * 100)}%"></i></div></div><b style="min-width:50px;text-align:right">+${fmt(x.v)}</b></div>`).join("") : '<div class="empty">Сегодня пока без скачиваний</div>'));
+  const right = panel("Какие файлы скачивают чаще", fl.length ? fl.map(([n, c]) => `<div class="res"><div class="sp" title="${esc(n)}">${esc(n)}</div><div style="width:70px;flex:none"><div class="bv" style="min-width:0"><i style="width:${Math.max(4, c / mxf * 100)}%"></i></div></div><b style="min-width:62px;text-align:right">${Math.round(c / ft * 100)}%</b></div>`).join("") + '<p class="mut small" style="margin:6px 0 0">Доля от всех скачиваний файлов за всё время.</p>' : '<div class="empty">Появится после первого сбора по файлам</div>');
   return `<div class="two">${left}${right}</div>`;
 }
 
 function aOverview() {
+  const nm = activeRepos(); flashNew(dayTotal(nm, 0) || 0); setTimeout(maybeConfetti, 700);
   const names = activeRepos(); if (!names.length) return;
   const days = daysAvailable(names), n = Math.min(V.ov.range, Math.max(days, 2));
   const el = $("#ovchart"), series = [];
@@ -203,8 +195,8 @@ function repoTableHtml() {
   const th = (k, t) => `<th class="s" data-act="sort" data-k="${k}">${t}${V.rp.k === k ? (V.rp.dir > 0 ? " ▲" : " ▼") : ""}</th>`;
   const x = r => all || S.ro ? "" : `<button class="x" data-act="rmrepo" data-r="${esc(r)}" title="Убрать из списка">${icon("x")}</button>`;
   if (!rows.length && !pend.length) return `<div class="empty">${V.rp.q ? "Среди добавленных ничего не найдено" : "В этом списке пока пусто. Добавьте репозитории выше."}</div>`;
-  const cardsM = `<div class="rcards">${rows.map(o => `<div class="rc"><div class="rc-h">${pinBtn(o.r)}<span class="rc-n">${repoLink(o.r)}</span> ${cardLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}<span class="sp"></span>${x(o.r)}</div><div class="rc-b"><div class="rc-t"><b>${fmt(o.total)}</b><small>всего</small></div><div><b>${fmt(o.today)}</b><small>сегодня</small></div><div><b>${fmt(o.yest)}</b><small>вчера</small></div><div><b>${fmt1(o.avg)}</b><small>в день</small></div></div><div class="rc-s">${spark(o.spk)}</div></div>`).join("")}</div>`;
-  return cardsM + `<div class="scroll rtab"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
+  const cardsM = `<div class="rcards ${V.rp.view === "table" ? "" : "tiles"}">${rows.map(o => `<div class="rc"><div class="rc-h">${pinBtn(o.r)}<span class="rc-n">${repoLink(o.r)}</span> ${cardLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}<span class="sp"></span>${x(o.r)}</div><div class="rc-b"><div class="rc-t"><b>${fmt(o.total)}</b><small>всего</small></div><div><b>${fmt(o.today)}</b><small>сегодня</small></div><div><b>${fmt(o.yest)}</b><small>вчера</small></div><div><b>${fmt1(o.avg)}</b><small>в день</small></div></div><div class="rc-s">${spark(o.spk)}</div></div>`).join("")}</div>`;
+  return cardsM + `<div class="scroll rtab ${V.rp.view === "table" ? "" : "hidetab"}"><table><thead><tr>${th("r", "Репозиторий").replace('<th class="s"', '<th class="s" style="text-align:left"')}${th("total", "Всего")}${th("today", "Сегодня")}${th("yest", "Вчера")}${th("avg", "Ср. в день")}${th("grow", "С добавления")}<th>14 дней</th><th></th></tr></thead><tbody>
   ${rows.map(o => `<tr><td class="name">${pinBtn(o.r)}${repoLink(o.r)} ${cardLink(o.r)} ${ghLink(o.r)}${probBadge(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${fmt(o.today)}</td><td>${fmt(o.yest)}</td><td>${fmt1(o.avg)}</td><td title="с ${fTs(o.since)}">${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td>${spark(o.spk)}</td><td>${x(o.r)}</td></tr>`).join("")}
   ${pend.map(r => `<tr><td class="name">${esc(r)} ${repoProblem(r) ? probBadge(r) : '<span class="badge hot">ждёт первого сбора</span>'}</td><td colspan="6" class="mut" style="text-align:left">${repoProblem(r) ? esc(repoProblem(r).text[0].toUpperCase() + repoProblem(r).text.slice(1)) + ". Проверьте написание или удалите из списка." : "Данные появятся после ближайшего запуска робота (до 10 минут)."}</td><td>${x(r)}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -215,7 +207,7 @@ function vRepos() {
   const mgmt = `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="newlist">${icon("plus")} Новый список</button><button class="btn sm" data-act="renlist" ${cur === "*" ? "disabled" : ""}>${icon("pencil")} Переименовать</button><button class="btn sm danger" data-act="dellist" ${cur === "*" || names.length < 2 ? "disabled" : ""}>${icon("trash")} Удалить список</button></div>`;
   const add = `<div class="field"><label for="addtxt">Добавить репозитории в «${esc(cur === "*" ? names[0] : cur)}»</label><textarea id="addtxt" placeholder="по одному в строке:&#10;владелец/репозиторий&#10;https://github.com/владелец/репозиторий&#10;user: логин  (все репозитории пользователя)"></textarea></div><div class="row"><button class="btn primary" data-act="addrepos">${icon("plus")} Добавить</button>${S.token ? "" : `<span class="mut small">Без токена сайт покажет текст для ручной вставки. Токен вводится один раз в «Настройках».</span>`}</div>`;
   return (S.ro ? panel("Списки", chips) : panel("Списки", chips + mgmt) + panel("Добавить", add)) +
-    panel("Репозитории", `<div class="toolbar"><button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel</button><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Название открывает статистику на tooomm.github.io, иконка с диаграммой — карточку на этом сайте, звёздочка закрепляет. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
+    panel("Репозитории", `<div class="toolbar"><div class="seg vsw"><button class="${V.rp.view === "table" ? "" : "on"}" data-act="rview" data-v="tiles">Плитки</button><button class="${V.rp.view === "table" ? "on" : ""}" data-act="rview" data-v="table">Таблица</button></div><button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel</button><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Название открывает статистику на tooomm.github.io, иконка с диаграммой — карточку на этом сайте, звёздочка закрепляет. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
 }
 A.sort = el => { const k = el.dataset.k; if (V.rp.k === k) V.rp.dir *= -1; else { V.rp.k = k; V.rp.dir = k === "r" ? 1 : -1; } $("#rtable").innerHTML = repoTableHtml(); };
 A.pick = el => { S.list = el.dataset.v; LS.set("rs.list", S.list); render(); };
@@ -262,6 +254,79 @@ function dayIndexOf(t) { for (let j = 0; j < 1500; j++) if (midnight(j) <= t) re
 
 
 /* ===== лента скачиваний: по замерам счётчика ===== */
+/* ===== единый стиль: кольцо, бенто, анимация ===== */
+function ringSvg(pct, size = 150, done = false, w = 13) {
+  const r = (size - w) / 2 - 2, C = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
+  return `<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><defs><linearGradient id="rg${size}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" style="stop-color:${done ? "var(--green)" : "#ffd27a"}"/><stop offset="1" style="stop-color:${done ? "var(--green)" : "var(--blue)"}"/></linearGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--card2)" stroke-width="${w}"/><circle class="rarc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#rg${size})" stroke-width="${w}" stroke-linecap="round" pathLength="1" stroke-dasharray="1" ${p <= 0 ? 'opacity="0"' : ""} stroke-dashoffset="${(1 - p).toFixed(4)}" style="--off:${(1 - p).toFixed(4)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+function areaSvg(vals) {
+  const n = vals.length, mx = Math.max(1, ...vals.map(x => x || 0)), W = 300, H = 80;
+  const pts = vals.map((x, i) => [(i / (n - 1) * W).toFixed(1), (H - 4 - (x || 0) / mx * (H - 12)).toFixed(1)]);
+  const d = "M" + pts.map(p => p.join(" ")).join("L");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="area"><defs><linearGradient id="hga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--blue);stop-opacity:.45"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient></defs><path class="afill" d="${d}L${W} ${H}L0 ${H}Z" fill="url(#hga)"/><path class="ln" pathLength="1" d="${d}" fill="none" style="stroke:var(--blue)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function barsSvg(vals, target) {
+  const n = vals.length, mx = Math.max(1, target || 0, ...vals.map(x => x || 0)) * 1.08, W = 300, H = 90, bw = W / n;
+  const tl = target ? `<line x1="0" x2="${W}" y1="${(H - target / mx * H).toFixed(1)}" y2="${(H - target / mx * H).toFixed(1)}" style="stroke:var(--green)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke" opacity=".8"/>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="bars"><defs><linearGradient id="hgb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--blue)"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:.12"/></linearGradient><linearGradient id="hgg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--green)"/><stop offset="1" style="stop-color:var(--green);stop-opacity:.15"/></linearGradient></defs>${vals.map((x, i) => { const h = Math.max(x ? 2 : 0, (x || 0) / mx * H); return `<rect class="bv" x="${(i * bw + bw * .14).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(bw * .72).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="url(#${target && x >= target ? "hgg" : "hgb"})" ${i === n - 1 ? 'style="stroke:var(--blue)" stroke-width="1" vector-effect="non-scaling-stroke"' : ""}/>`; }).join("")}${tl}</svg>`;
+}
+function bentoHtml(names, today, yest, avg7, tot, apx, leader) {
+  const vals = []; for (let j = 13; j >= 0; j--) vals.push(dayTotal(names, j));
+  const dg = goalsGet().find(x => x.type === "day"), go = dg ? goalDay(dg) : null;
+  const last = lastDownloads(names)[0], upd = S.liveAt || S.ref;
+  let ringTile;
+  if (go) ringTile = `<a class="bx b-ring ${go.done ? "done" : ""}" href="#/goals" id="ringtile"><h4>ЦЕЛЬ ДНЯ${dg.repo !== "*" ? " · " + esc(rname(dg.repo)) : ""}</h4><div class="rng">${ringSvg(go.pct / 100, 150, go.done)}<div><b data-count="${Math.floor(go.pct)}" data-suf="%">${Math.floor(go.pct)}%</b><span>${fmt(go.today)} из ${fmt(dg.target)}</span></div></div><div class="sub">${go.done ? `<b style="color:var(--green)">Цель дня выполнена</b>` : go.proj != null ? "прогноз к вечеру ≈ " + fmt(go.proj) : "осталось " + fmt(go.rem)}</div></a>`;
+  else ringTile = `<a class="bx b-ring" href="#/goals"><h4>ЦЕЛЬ ДНЯ</h4><div class="rng">${ringSvg(0)}<div><b>—</b><span>не задана</span></div></div><div class="sub">${S.ro ? "" : "Нажмите, чтобы задать"}</div></a>`;
+  const el = S.nowS - midnight(0), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0); }, 0);
+  const dd1 = today - (at(midnight(1) + el) - at(midnight(1)));
+  const ago2 = Math.max(0, Math.round((Date.now() / 1000 - upd) / 60));
+  return `<div class="bento">
+   <div class="bx b-hero"><h4><i class="live"></i>СКАЧИВАНИЙ СЕГОДНЯ${S.list === "*" ? "" : " · " + esc(curList())} <span class="mut">· обновлено ${ago2 < 1 ? "только что" : ago2 < 60 ? ago2 + " мин назад" : esc(ago(upd))}</span></h4>
+    <div class="big" id="bigtoday"><span>${apx}</span><b data-count="${today || 0}">${fmt(today || 0)}</b></div>
+    <div class="sub"><span class="${dd1 >= 0 ? "up" : "dn"}">${dd1 >= 0 ? "▲ +" : "▼ "}${fmt(dd1)}</span> к вчерашнему дню на это же время · вчера ${fmt(yest)}</div>
+    <div class="hch">${areaSvg(vals)}</div></div>
+   ${ringTile}
+   <div class="bx"><h4>ВСЕГО</h4><div class="mid" data-count="${tot}">${fmt(tot)}</div><div class="sub">${names.length} ${names.length % 10 === 1 && names.length % 100 !== 11 ? "репозиторий" : names.length % 10 >= 2 && names.length % 10 <= 4 && (names.length % 100 < 12 || names.length % 100 > 14) ? "репозитория" : "репозиториев"}</div></div>
+   <div class="bx">${leader && leader[1] > 0 ? `<h4>ЛИДЕР ДНЯ</h4><div class="mid nm"><a href="#" data-act="rcard" data-r="${esc(leader[0])}">${esc(rname(leader[0]))}</a></div><div class="sub">+${fmt(leader[1])} сегодня</div>` : `<h4>ЛИДЕР ДНЯ</h4><div class="mid nm mut">—</div><div class="sub">сегодня пока без скачиваний</div>`}</div>
+   <div class="bx"><h4>В ДЕНЬ ЗА 7 ДНЕЙ</h4><div class="mid">${fmt1(avg7)}</div><div class="sub">средний прирост</div></div>
+   <div class="bx"><h4>ПОСЛЕДНЕЕ СКАЧИВАНИЕ</h4><div class="mid nm">${last && last.t ? esc(ago(last.t)) : "—"}</div><div class="sub">${last && last.t ? esc(rname(last.r)) + " · " + esc(whenStr(last.t)) : ""}</div></div>
+   <a class="bx b-chart" href="#/analytics"><h4>14 ДНЕЙ <span class="mut">· последний столбец сегодня${dg ? ", пунктир цель дня" : ""}</span></h4><div class="ch">${barsSvg(vals, dg && dg.repo === "*" ? dg.target : 0)}</div></a>
+  </div>`;
+}
+/* анимация: только при открытии вкладки или загрузке */
+function playAnim() {
+  if (!document.body.classList.contains("anim")) return;
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const to = +el.dataset.count, suf = el.dataset.suf || "", t0 = performance.now(), dur = 900;
+    if (!(to > 0)) return;
+    const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(to * e)) + suf; if (k < 1) requestAnimationFrame(step); };
+    el.textContent = "0" + suf; requestAnimationFrame(step);
+  });
+}
+function flashNew(today) {
+  const key = S.list + "|" + dayDate(0).toDateString(), prev = S.flash && S.flash.k === key ? S.flash.v : null;
+  S.flash = { k: key, v: today };
+  if (prev == null || !(today > prev)) return;
+  const b = $("#bigtoday"); if (!b) return;
+  b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+  b.insertAdjacentHTML("beforeend", `<em class="plus">+${fmt(today - prev)}</em>`);
+}
+function confetti(host) {
+  if (!host || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  const cols = ["#f5a623", "#ffd27a", "#43b26d", "#a78bfa", "#ececf0"];
+  for (let i = 0; i < 60; i++) {
+    const e = document.createElement("i"); e.className = "cf";
+    e.style.cssText = `left:${10 + Math.random() * 80}%;background:${cols[i % 5]};--dx:${(Math.random() - .5) * 160}px;--rot:${Math.random() * 720}deg;animation-delay:${Math.random() * .25}s;animation-duration:${1.4 + Math.random() * .9}s`;
+    host.appendChild(e); setTimeout(() => e.remove(), 2800);
+  }
+}
+function maybeConfetti() {
+  const g = goalsGet().find(x => x.type === "day"); if (!g) return;
+  const o = goalDay(g); if (!o.done) return;
+  const key = g.id + "|" + dayDate(0).toDateString(); if (LS.get("rs.conf") === key) return;
+  LS.set("rs.conf", key); confetti($("#ringtile"));
+}
 function pinnedPanel(names) {
   const pn = names.filter(isPin); if (!pn.length) return "";
   const last = {}; lastDownloads(pn).forEach(x => last[x.r] = x.t);
@@ -305,7 +370,7 @@ A.feedrefresh = async () => { const ok = await liveRefresh(true); if (ok) { rend
 /* ===== ТРЕНДЫ ===== */
 function rank(title, ic, rows, fmtv, hint) {
   const mx = Math.max(1, ...rows.map(r => r.v));
-  return panel(`${icon(ic)} ${title}`, rows.length ? rows.map((r, i) => `<div class="res"><span class="badge">${i + 1}</span><div class="sp">${repoLink(r.r)}${r.sub ? `<p>${r.sub}</p>` : ""}</div><div style="width:70px;flex:none"><div class="bar" style="min-width:0"><i style="width:${Math.max(3, r.v / mx * 100)}%"></i></div></div><b style="min-width:70px;text-align:right">${fmtv(r)}</b></div>`).join("") : `<div class="empty">${hint}</div>`);
+  return panel(`${icon(ic)} ${title}`, rows.length ? rows.map((r, i) => `<div class="res"><span class="badge">${i + 1}</span><div class="sp">${repoLink(r.r)}${r.sub ? `<p>${r.sub}</p>` : ""}</div><div style="width:70px;flex:none"><div class="bv" style="min-width:0"><i style="width:${Math.max(3, r.v / mx * 100)}%"></i></div></div><b style="min-width:70px;text-align:right">${fmtv(r)}</b></div>`).join("") : `<div class="empty">${hint}</div>`);
 }
 function vTrends() {
   const names = activeRepos(); if (!names.length) return noData();
@@ -385,7 +450,7 @@ function vAnalytics() {
 }
 function topTable(c) {
   const rows = c.names.map(r => { let s = 0; c.js.forEach(j => { const d = dd(r, j); if (d) s += d.v; }); return { r, s }; }).sort((a, b) => b.s - a.s).slice(0, 12), mx = Math.max(1, rows[0] ? rows[0].s : 1), tot = rows.reduce((q, x) => q + x.s, 0) || 1;
-  return `<div class="scroll"><table><tbody>${rows.map(x => `<tr><td class="name">${repoLink(x.r)}</td><td style="width:35%"><div class="bar"><i style="width:${x.s / mx * 100}%"></i></div></td><td><b>${fmt(x.s)}</b></td><td class="mut">${Math.round(x.s / tot * 100)}%</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="scroll"><table><tbody>${rows.map(x => `<tr><td class="name">${repoLink(x.r)}</td><td style="width:35%"><div class="bv"><i style="width:${x.s / mx * 100}%"></i></div></td><td><b>${fmt(x.s)}</b></td><td class="mut">${Math.round(x.s / tot * 100)}%</td></tr>`).join("")}</tbody></table></div>`;
 }
 function aAnalytics() {
   const a = V.an; if (!activeRepos().length) return;
@@ -489,8 +554,8 @@ function vReleases() {
     const sum = Object.values(x.files).reduce((a, b) => a + b, 0), f7 = x.t ? first7(R, x.tag, x.t) : null;
     const isNew = x.t && S.nowS - x.t < 86400, fl = Object.entries(x.files).sort((a, b) => b[1] - a[1]);
     const base = (R.f || {})[x.tag] || {};
-    const body = fl.length ? `<div class="scroll"><table><thead><tr><th>Файл</th><th>Скачано</th><th>Доля</th><th>С начала сбора</th></tr></thead><tbody>${fl.map(([n, v]) => { const e = base[n], first = e ? e.c.find(c => c != null) : null; return `<tr><td class="name">${esc(n)}</td><td><b>${fmt(v)}</b></td><td style="width:26%"><div class="bar"><i style="width:${sum ? v / sum * 100 : 0}%"></i></div></td><td>${first != null ? "+" + fmt(v - first) : '<span class="mut">—</span>'}</td></tr>`; }).join("")}</tbody></table></div>` : '<div class="empty">В релизе нет файлов</div>';
-    return `<details class="rel"><summary><b>${esc(x.name)}</b>${x.name !== x.tag ? `<span class="mut">${esc(x.tag)}</span>` : ""}${isNew ? '<span class="badge new">новый</span>' : ""}<span class="sp"></span><span class="mut small hide-m">${x.t ? fTs(x.t) : ""}</span><span class="small">7 дней: <b>${f7 ? (f7.done ? "" : "идёт · ") + fmt(f7.v) : "—"}</b></span><span>Всего <b>${fmt(sum)}</b></span><span class="bar" style="width:70px"><i style="width:${sum / total * 100}%"></i></span></summary>${body}</details>`;
+    const body = fl.length ? `<div class="scroll"><table><thead><tr><th>Файл</th><th>Скачано</th><th>Доля</th><th>С начала сбора</th></tr></thead><tbody>${fl.map(([n, v]) => { const e = base[n], first = e ? e.c.find(c => c != null) : null; return `<tr><td class="name">${esc(n)}</td><td><b>${fmt(v)}</b></td><td style="width:26%"><div class="bv"><i style="width:${sum ? v / sum * 100 : 0}%"></i></div></td><td>${first != null ? "+" + fmt(v - first) : '<span class="mut">—</span>'}</td></tr>`; }).join("")}</tbody></table></div>` : '<div class="empty">В релизе нет файлов</div>';
+    return `<details class="rel"><summary><b>${esc(x.name)}</b>${x.name !== x.tag ? `<span class="mut">${esc(x.tag)}</span>` : ""}${isNew ? '<span class="badge new">новый</span>' : ""}<span class="sp"></span><span class="mut small hide-m">${x.t ? fTs(x.t) : ""}</span><span class="small">7 дней: <b>${f7 ? (f7.done ? "" : "идёт · ") + fmt(f7.v) : "—"}</b></span><span>Всего <b>${fmt(sum)}</b></span><span class="bv" style="width:70px"><i style="width:${sum / total * 100}%"></i></span></summary>${body}</details>`;
   }).join("");
   const tagSel = `<select data-chg="reltag">${rels.filter(x => (R.f || {})[x.tag]).map(x => `<option value="${esc(x.tag)}" ${x.tag === V.rl.tag ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
   const curve = panel("Кривая запуска", `<div id="rlcurve" class="chart"></div><p class="mut small" style="margin:6px 0 0">Сколько скачали суммарно с момента выхода релиза. Точки снимаются раз в сутки, поэтому у релизов, вышедших до запуска робота, начала кривой нет.</p>`, tagSel);
@@ -582,7 +647,7 @@ A.backup = () => download(`backup-${iso(new Date())}.json`, JSON.stringify(S.dat
 function setTheme(t) { document.documentElement.dataset.theme = t; LS.set("rs.theme", t); renderTop(); render(); }
 
 /* ===== каркас, события, запуск ===== */
-const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], calendar: [vCalendar, null], goals: [vGoals, null], search: [vSearch, null], settings: [vSettings, null] };
+const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], calendar: [vCalendar, null], goals: [vGoals, () => { const g = goalsGet().find(x => x.type === "day"); if (g && goalDay(g).done) { const key = g.id + "|" + dayDate(0).toDateString(); if (LS.get("rs.conf") !== key) { LS.set("rs.conf", key); confetti($("#goaldone")); } } }], search: [vSearch, null], settings: [vSettings, null] };
 /* статус робота: зелёный — замер свежий, жёлтый — запаздывает, красный — давно не было */
 function updDot() {
   const el = $("#botdot"); if (!el) return;
@@ -609,12 +674,14 @@ function render() {
   const v = VIEWS[S.tab] || VIEWS.overview;
   app.innerHTML = v[0]() + (S.data ? `<div class="foot">${S.liveAt ? `Числа взяты с GitHub ${esc(ago(S.liveAt))}` : `Последний замер робота ${esc(ago(S.ref))} · ${esc(fTime(S.ref))}`}${S.liveLimited ? " · лимит GitHub исчерпан, добавьте токен в «Настройках»" : ""}</div>` : "");
   if (v[1]) v[1]();
+  playAnim();
   window.scrollTo(0, sy);
 }
+function startAnim() { document.body.classList.add("anim"); clearTimeout(S.animT); S.animT = setTimeout(() => document.body.classList.remove("anim"), 1600); }
 function route() {
   const t = (location.hash.match(/^#\/(\w+)/) || [])[1];
   const prev = S.tab; S.tab = VIEWS[t] && !(S.ro && t === "settings") ? t : "overview";
-  if (S.tab !== prev) window.scrollTo(0, 0);
+  if (S.tab !== prev) { window.scrollTo(0, 0); startAnim(); }
   render();
 }
 document.addEventListener("click", e => {
@@ -649,6 +716,7 @@ async function boot() {
   try { await boot2(); } catch (e) { $("#app").innerHTML = `<div class="panel"><h2 style="margin-top:0">Не удалось запустить сайт</h2><p class="mut">${esc(e && e.message || e)}</p>${noData()}</div>`; document.body.classList.remove("locked"); }
 }
 async function boot2() {
+  startAnim();
   S.nowS = Date.now() / 1000;
   const st = await loadData();
   if (st === "none") { route(); return; }
@@ -873,17 +941,15 @@ function goalCard(g) {
   const o = goalCalc(g), scope = g.repo === "*" ? "Все репозитории" : g.repo;
   const badge = { done: ["Достигнута", "var(--green)"], ok: ["В графике", "var(--green)"], warn: ["Отстаёте", "var(--orange)"], bad: ["Срок прошёл", "var(--red)"], gray: ["Нет прироста", "var(--mut)"] }[o.st];
   return `<section class="panel goal"><div class="ph"><h2>${esc(g.name || "Цель: " + fmt(g.target))}</h2><span class="badge" style="color:${badge[1]};border-color:${badge[1]}">${badge[0]}</span><span class="sp"></span><span class="mut small">${esc(scope)}${g.date ? " · до " + esc(fLong(new Date(g.date + "T12:00:00"))) : ""}</span>${S.ro ? "" : `<button class="btn sm" data-act="goalrm" data-id="${g.id}" title="Удалить цель">${icon("x")}</button>`}</div>
-  <div class="gnum"><b>${fmt(o.cur)}</b><span>из ${fmt(g.target)}</span><em>${Math.floor(o.pct)}%</em></div>
-  <div class="gbar"><i style="width:${o.pct.toFixed(1)}%"></i></div>
+  <div class="gtop"><div class="rng">${ringSvg(o.pct / 100, 116, o.done, 11)}<div><b style="font-size:22px;${o.done ? "color:var(--green)" : ""}">${Math.floor(o.pct)}%</b></div></div><div class="gnum"><b data-count="${o.cur}">${fmt(o.cur)}</b><span>из ${fmt(g.target)}</span></div></div>
   <div class="gmeta"><div><b>${o.done ? "0" : fmt(o.rem)}</b><span>осталось</span></div><div><b>${fmt1(o.rate)}</b><span>в день, средний за 7 дней</span></div><div><b>${o.done ? "—" : o.eta ? esc(o.days > 730 ? "более 2 лет" : fLong(o.eta)) : "—"}</b><span>прогноз достижения${o.eta && !o.done && o.days <= 730 ? ` (через ${Math.ceil(o.days)} дн.)` : ""}</span></div></div>
   <p class="small" style="margin:8px 0">${esc(o.note)}</p>${o.done ? "" : goalChart(g, o)}</section>`;
 }
 function goalDayCard(g) {
   const o = goalDay(g), scope = g.repo === "*" ? "Все репозитории" : g.repo;
   const badge = { done: ["Выполнена", "var(--green)"], ok: ["В графике", "var(--green)"], warn: ["Отстаёте", "var(--orange)"], gray: ["Идёт день", "var(--mut)"] }[o.st];
-  return `<section class="panel goal"><div class="ph"><h2>${esc(g.name || "Цель на день: " + fmt(g.target))}</h2><span class="badge" style="color:${badge[1]};border-color:${badge[1]}">${badge[0]}</span><span class="badge">на день</span><span class="sp"></span><span class="mut small">${esc(scope)}</span>${S.ro ? "" : `<button class="btn sm" data-act="goalrm" data-id="${g.id}" title="Удалить цель">${icon("x")}</button>`}</div>
-  <div class="gnum"><b>${fmt(o.today)}</b><span>из ${fmt(g.target)} сегодня</span><em style="${o.done ? "color:var(--green)" : ""}">${Math.floor(o.pct)}%</em></div>
-  <div class="gbar ${o.done ? "full" : ""}"><i style="width:${Math.min(100, o.pct).toFixed(1)}%"></i></div>
+  return `<section class="panel goal" ${o.done ? 'id="goaldone"' : ""}><div class="ph"><h2>${esc(g.name || "Цель на день: " + fmt(g.target))}</h2><span class="badge" style="color:${badge[1]};border-color:${badge[1]}">${badge[0]}</span><span class="badge">на день</span><span class="sp"></span><span class="mut small">${esc(scope)}</span>${S.ro ? "" : `<button class="btn sm" data-act="goalrm" data-id="${g.id}" title="Удалить цель">${icon("x")}</button>`}</div>
+  <div class="gtop"><div class="rng">${ringSvg(o.pct / 100, 116, o.done, 11)}<div><b style="font-size:22px;${o.done ? "color:var(--green)" : ""}">${Math.floor(o.pct)}%</b></div></div><div class="gnum"><b data-count="${o.today}">${fmt(o.today)}</b><span>из ${fmt(g.target)} сегодня</span></div></div>
   <div class="gmeta"><div><b>${fmt(o.rem)}</b><span>осталось до цели</span></div><div><b>${fmt1(o.avg)}</b><span>в день, средний за 7 дней</span></div><div><b>${o.proj != null ? fmt(o.proj) : "—"}</b><span>прогноз к концу дня</span></div><div><b>${o.streak}</b><span>${o.streak === 1 ? "день" : "дн."} подряд с выполненной целью</span></div></div>
   <p class="small" style="margin:8px 0">${esc(o.note)}</p>${dayBars(g, o)}</section>`;
 }
@@ -909,3 +975,6 @@ A.goaladd = () => {
 };
 A.goalsug = el => { const a = goalsGet(); a.push({ id: Date.now(), type: el.dataset.ty || "total", repo: "*", target: +el.dataset.t, name: "", date: "" }); goalsSet(a); render(); };
 A.goalrm = el => { if (!confirm("Удалить цель?")) return; goalsSet(goalsGet().filter(g => String(g.id) !== el.dataset.id)); render(); };
+
+A.rview = el => { V.rp.view = el.dataset.v; LS.set("rs.rview", V.rp.view); render(); };
+V.rp.view = LS.get("rs.rview") || "tiles";
