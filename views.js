@@ -261,7 +261,7 @@ function dayIndexOf(t) { for (let j = 0; j < 1500; j++) if (midnight(j) <= t) re
 /* ===== единый стиль: кольцо, бенто, анимация ===== */
 function ringSvg(pct, size = 150, done = false, w = 13) {
   const r = (size - w) / 2 - 2, C = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
-  return `<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><defs><linearGradient id="rg${size}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" style="stop-color:${done ? "var(--green)" : "#ffd27a"}"/><stop offset="1" style="stop-color:${done ? "var(--green)" : "var(--blue)"}"/></linearGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--card2)" stroke-width="${w}"/><circle class="rarc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#rg${size})" stroke-width="${w}" stroke-linecap="round" pathLength="1" stroke-dasharray="1" ${p <= 0 ? 'opacity="0"' : ""} stroke-dashoffset="${(1 - p).toFixed(4)}" style="--off:${(1 - p).toFixed(4)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+  return `<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><defs><linearGradient id="rg${size}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" style="stop-color:${done ? "var(--green)" : "var(--ring1,#ffd27a)"}"/><stop offset="1" style="stop-color:${done ? "var(--green)" : "var(--blue)"}"/></linearGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--card2)" stroke-width="${w}"/><circle class="rarc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#rg${size})" stroke-width="${w}" stroke-linecap="round" pathLength="1" stroke-dasharray="1" ${p <= 0 ? 'opacity="0"' : ""} stroke-dashoffset="${(1 - p).toFixed(4)}" style="--off:${(1 - p).toFixed(4)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
 }
 function areaSvg(vals) {
   const n = vals.length, mx = Math.max(1, ...vals.map(x => x || 0)), W = 300, H = 80;
@@ -312,7 +312,7 @@ function updStrip() {
   const el = $("#gstrip"); if (!el) return;
   const g = S.data && goalsGet().find(x => x.type === "day"); if (!g) { el.style.display = "none"; return; }
   const o = goalDay(g); el.style.display = ""; el.classList.toggle("done", o.done);
-  el.firstChild.style.width = Math.min(100, o.pct).toFixed(1) + "%";
+  el.style.setProperty("--gp", Math.min(100, o.pct).toFixed(1) + "%");
   el.title = `Цель дня: ${fmt(o.today)} из ${fmt(g.target)} (${Math.floor(o.pct)}%)`;
 }
 function logoDrop() { const l = $(".logo"); if (!l) return; l.classList.remove("drop"); void l.offsetWidth; l.classList.add("drop"); }
@@ -643,7 +643,7 @@ function vSettings() {
    <p class="mut small" style="margin-bottom:0">В форме создания: Repository access → Only select repositories → ваш репозиторий сайта; Permissions → Contents → Read and write.</p>`);
   const pass = panel(`${icon("lock")} Пароль`, S.enc ? `<p style="margin-top:0">Защита включена: история и список лежат в зашифрованном виде, без пароля их не прочитать.</p><p class="mut small">Пароль общий для всех. Чтобы сменить: новый впишите в секрет <b>STATS_PASSWORD</b>, старый на время сохраните в секрете <b>STATS_PASSWORD_OLD</b>, запустите Collect и потом удалите старый секрет.</p><div class="row"><button class="btn" data-act="forgetpw">Выйти и забыть пароль в этом браузере</button></div>` : `<p style="margin-top:0">Сейчас статистика открыта всем, кто знает адрес сайта.</p><p class="mut small" style="margin-bottom:0">Чтобы закрыть паролем: Settings → Secrets and variables → Actions → New repository secret → имя <b>STATS_PASSWORD</b>, значение — надёжная фраза (12+ символов). Затем Actions → Collect → Run workflow.</p>`);
   const hist = panel(`${icon("folder")} История`, `<p style="margin-top:0">Репозиториев: <b>${nrep}</b> · снимков: <b>${fmt(nsn)}</b> · история с <b>${isFinite(first) ? fTs(first) : "—"}</b> · в архиве: <b>${Object.keys(d.archive || {}).length}</b></p><div class="row"><button class="btn" data-act="backup">${icon("download")} Скачать резервную копию</button></div><p class="mut small" style="margin-bottom:0">Копия содержит все данные в открытом виде, храните её в надёжном месте. Репозитории, убранные из списков, лежат в архиве и возвращаются вместе с историей при повторном добавлении.</p><h3 style="margin:16px 0 6px;font-size:14px">Удалить репозиторий и его историю навсегда</h3><div class="row"><input type="text" id="purgeinp" list="purgelist" placeholder="владелец/репозиторий" style="flex:1;min-width:180px"><datalist id="purgelist">${Object.keys(d.repos).concat(Object.keys(d.archive || {})).map(k => `<option value="${esc(k)}">`).join("")}</datalist><button class="btn danger" data-act="purge">Удалить навсегда</button></div><p class="mut small" style="margin-bottom:0">Удаляются все снимки и из списков, и из архива. Вернуть нельзя. Нужен токен из «Доступ и сохранение».</p>`);
-  const look = panel(`${icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun")} Оформление`, seg("theme", [["dark", "Тёмная"], ["light", "Светлая"]], document.documentElement.dataset.theme));
+  const look = panel(`${icon("palette")} Оформление`, `<div class="skgrid">${skinList()}</div><p class="mut small" style="margin:10px 0 0">Тема запоминается в этом браузере. Ещё её можно сменить кнопкой с палитрой в шапке.</p>`);
   const cfg = panel("Файл списков", `<pre style="margin:0;white-space:pre-wrap;font-size:13px;color:var(--mut)">${esc(S.cfg ? serializeConfig(S.cfg) : "Файл не прочитан")}</pre>`);
   const vu = location.origin + location.pathname + "?ro=1";
   const view = panel(`${icon("search")} Ссылка только для просмотра`, `<p class="mut small" style="margin-top:0">По этой ссылке сайт открывается без настроек, добавления и удаления: можно показать статистику другому человеку. Токен хранится только в вашем браузере, поэтому по ссылке ничего изменить нельзя.</p><div class="row"><input type="text" readonly value="${esc(vu)}" style="flex:1;min-width:200px" onclick="this.select()"><button class="btn" data-act="copy" data-t="${esc(vu)}">${icon("copy")} Копировать</button></div><p class="mut small" style="margin-bottom:0">Если история защищена паролем, человеку понадобится пароль. Если пароля нет, данные в репозитории и так читаются всеми, у кого есть доступ к репозиторию, а ссылка лишь скрывает управление.</p>`);
@@ -658,6 +658,28 @@ A.forgetpw = () => { LS.set("rs.pw", null); location.reload(); };
 A.theme = el => setTheme(el.dataset.v);
 A.backup = () => download(`backup-${iso(new Date())}.json`, JSON.stringify(S.data), "application/json");
 function setTheme(t) { document.documentElement.dataset.theme = t; LS.set("rs.theme", t); renderTop(); render(); }
+/* оформление: янтарь (тёмная/светлая), хакерская, футуристическая, современная */
+const SKINS = [["amber-dark", "Янтарь, тёмная", "#f5a623", "#0d0d0f"], ["amber-light", "Янтарь, светлая", "#c9780a", "#f6f4ef"], ["hacker", "Хакерская", "#2bff88", "#020604"], ["future", "Футуристическая", "#22e4ff", "#14123a"], ["modern", "Современная светлая", "#5b5bf6", "#ffffff"]];
+const curSkin = () => { const k = LS.get("rs.skin"); return k && k !== "amber" ? k : "amber-" + (document.documentElement.dataset.theme === "light" ? "light" : "dark"); };
+function setSkin(id) {
+  const de = document.documentElement;
+  if (id.startsWith("amber")) { LS.set("rs.skin", "amber"); delete de.dataset.skin; de.dataset.theme = id.endsWith("light") ? "light" : "dark"; LS.set("rs.theme", de.dataset.theme); }
+  else { LS.set("rs.skin", id); de.dataset.skin = id; de.dataset.theme = id === "modern" ? "light" : "dark"; }
+  closeSkinMenu(); renderTop(); render();
+}
+function skinList() { const cur = curSkin(); return SKINS.map(s => `<button class="skopt ${s[0] === cur ? "on" : ""}" data-act="skin" data-v="${s[0]}"><i style="background:linear-gradient(135deg,${s[3]} 50%,${s[2]} 50%)"></i>${s[1]}${s[0] === cur ? " ✓" : ""}</button>`).join(""); }
+function closeSkinMenu() { const m = $("#skinmenu"); if (m) m.remove(); }
+function openSkinMenu() {
+  if ($("#skinmenu")) return closeSkinMenu();
+  const b = $("#themebtn").getBoundingClientRect(), m = document.createElement("div");
+  m.id = "skinmenu"; m.className = "skinmenu"; m.innerHTML = `<div class="mut small" style="padding:4px 8px 6px">Оформление</div>` + skinList();
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
+  m.style.top = (b.bottom + 8 + h > innerHeight ? b.top - h - 8 : b.bottom + 8) + "px";
+  setTimeout(() => document.addEventListener("click", function f(e) { if (!m.contains(e.target)) { closeSkinMenu(); document.removeEventListener("click", f); } }), 0);
+}
+A.skin = el => setSkin(el.dataset.v);
 
 /* ===== каркас, события, запуск ===== */
 const VIEWS = { overview: [vOverview, aOverview], repos: [vRepos, null], trends: [vTrends, null], analytics: [vAnalytics, aAnalytics], calendar: [vCalendar, null], goals: [vGoals, () => { const g = goalsGet().find(x => x.type === "day"); if (g && goalDay(g).done) { const key = g.id + "|" + dayDate(0).toDateString(); if (LS.get("rs.conf") !== key) { LS.set("rs.conf", key); confetti($("#goaldone")); } } }], search: [vSearch, null], settings: [vSettings, null] };
@@ -677,7 +699,7 @@ function renderTop() {
   const sel = $("#listsel");
   if (S.data) { const ns = listNames(), cur = curList(); sel.style.display = ""; sel.innerHTML = ns.map(n => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("") + (ns.length > 1 ? `<option value="*" ${cur === "*" ? "selected" : ""}>Все списки</option>` : ""); } else sel.style.display = "none";
   const site = detectSite(); const code = $("#codelink"); code.href = site ? `https://github.com/${site}` : "https://github.com"; code.title = "Репозиторий сайта";
-  const dark = document.documentElement.dataset.theme === "dark"; $("#themebtn").innerHTML = icon(dark ? "sun" : "moon"); $("#themebtn").title = dark ? "Светлая тема" : "Тёмная тема";
+  $("#themebtn").innerHTML = icon("palette"); $("#themebtn").title = "Оформление: " + (SKINS.find(s => s[0] === curSkin()) || SKINS[0])[1];
 }
 function render() {
   Charts.reset();
@@ -716,7 +738,7 @@ $("#refreshbtn").addEventListener("click", async () => { const b = $("#refreshbt
 function applyDens() { const c = LS.get("rs.dens") === "compact"; document.body.classList.toggle("compact", c); const b = $("#densbtn"); if (b) { b.title = c ? "Обычная плотность" : "Компактный режим"; b.innerHTML = icon(c ? "expand" : "compact"); } }
 $("#densbtn").addEventListener("click", () => { LS.set("rs.dens", LS.get("rs.dens") === "compact" ? "normal" : "compact"); applyDens(); render(); });
 applyDens();
-$("#themebtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+$("#themebtn").addEventListener("click", e => { e.stopPropagation(); openSkinMenu(); });
 
 async function afterUnlock() {
   await loadConfig();

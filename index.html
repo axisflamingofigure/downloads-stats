@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
-<script>try{var t=localStorage.getItem("rs.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem("rs.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;var k=localStorage.getItem("rs.skin");if(k==="hacker"||k==="future")document.documentElement.dataset.theme="dark";if(k==="modern")document.documentElement.dataset.theme="light";if(k)document.documentElement.dataset.skin=k}catch(e){}</script>
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -19,7 +19,7 @@
     <div class="tgroup"><a class="iconbtn" id="codelink" target="_blank" rel="noopener" aria-label="Репозиторий сайта"><svg class="i" viewBox="0 0 24 24"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4"/></svg></a>
     <button class="iconbtn" id="refreshbtn" aria-label="Обновить" title="Обновить числа с GitHub"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
     <button class="iconbtn" id="densbtn" aria-label="Плотность"></button>
-    <button class="iconbtn" id="themebtn" aria-label="Тема"></button></div></div>
+    <button class="iconbtn" id="themebtn" aria-label="Оформление"></button></div></div>
 </div><div class="gstrip" id="gstrip" style="display:none"><i></i></div></header>
 <main id="app"><div class="empty">Загрузка…</div></main>
 <div class="lock"><form id="lockf"><div class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
