@@ -3,7 +3,7 @@ const Charts = {
   obs: [],
   reset() { this.obs.forEach(o => o.disconnect()); this.obs = []; },
   mount(el, draw) {
-    draw(); let w = el.clientWidth;
+    el._draw = draw; draw(); let w = el.clientWidth;
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => { if (Math.abs(el.clientWidth - w) > 2) { w = el.clientWidth; draw(); } });
     ro.observe(el); this.obs.push(ro);
@@ -55,8 +55,28 @@ function wireHover(el, f, n, xAt, tipFn, onMove) {
   svg.addEventListener("touchstart", move, { passive: true }); svg.addEventListener("touchmove", move, { passive: true });
 }
 
+/* ===== увеличение выделением ===== */
+function zoomIdx(el, n) { const z = el._z; return z && z[1] - z[0] >= 1 && z[1] < n ? z : null; }
+function shiftSet(s, a, b) { if (!s) return s; const o = new Set(); s.forEach(i => { if (i >= a && i <= b) o.add(i - a); }); return o; }
+function zoomBar(o, a, b) { return Object.assign({}, o, { labels: o.labels.slice(a, b + 1), values: o.values.slice(a, b + 1), approx: o.approx && o.approx.slice(a, b + 1), hl: shiftSet(o.hl, a, b), dim: shiftSet(o.dim, a, b), tip: o.tip && (i => o.tip(i + a)), _off: a }); }
+function zoomLine(o, a, b) { return Object.assign({}, o, { labels: o.labels.slice(a, b + 1), series: o.series.map(s => Object.assign({}, s, { values: s.values.slice(a, b + 1) })), markers: (o.markers || []).filter(m => m.i >= a && m.i <= b).map(m => Object.assign({}, m, { i: m.i - a })), tip: o.tip && (i => o.tip(i + a)), _off: a }); }
+function wireZoom(el, f, n, xAt, off) {
+  const svg = el.querySelector("svg"); if (!svg || n < 3) return;
+  if (el._z) el.insertAdjacentHTML("beforeend", `<button class="zreset" type="button">⤺ Весь период</button>`);
+  const rb = el.querySelector(".zreset"); if (rb) rb.addEventListener("click", () => { el._z = null; el._draw(); });
+  const sel = document.createElementNS("http://www.w3.org/2000/svg", "rect"); sel.setAttribute("class", "zsel"); sel.setAttribute("y", f.t); sel.setAttribute("height", f.H - f.t - f.b); sel.style.display = "none"; svg.appendChild(sel);
+  const idx = cx => { let best = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.abs(xAt(i) - cx); if (d < bd) { bd = d; best = i; } } return best; };
+  const toX = ev => { const r = svg.getBoundingClientRect(); return (ev.clientX - r.left) * f.W / r.width; };
+  let x0 = null;
+  svg.addEventListener("mousedown", ev => { if (ev.button) return; x0 = toX(ev); ev.preventDefault(); });
+  svg.addEventListener("mousemove", ev => { if (x0 == null) return; const x1 = toX(ev); sel.style.display = Math.abs(x1 - x0) > 4 ? "" : "none"; sel.setAttribute("x", Math.min(x0, x1)); sel.setAttribute("width", Math.abs(x1 - x0)); });
+  const end = ev => { if (x0 == null) return; const x1 = toX(ev); sel.style.display = "none"; const a = idx(Math.min(x0, x1)), b = idx(Math.max(x0, x1)); const moved = Math.abs(x1 - x0) > 12; x0 = null; if (moved && b - a >= 1) { el._z = [off + a, off + b]; el._draw(); } };
+  svg.addEventListener("mouseup", end); svg.addEventListener("mouseleave", ev => { if (x0 != null) end(ev); });
+}
+
 /* столбцы: o = {labels, values, approx[], hl:Set, color, tip(i), h} */
 function barChart(el, o) {
+  { const z = zoomIdx(el, o.values.length); if (z) o = zoomBar(o, z[0], z[1]); }
   const f = chartFrame(el, o.h), n = o.values.length;
   if (!n) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
   const pw = f.W - f.l - f.r, ph = f.H - f.t - f.b, bw = pw / n;
@@ -75,10 +95,12 @@ function barChart(el, o) {
   const hov = `<g class="hov" style="display:none"><rect class="hb" y="${f.t}" height="${ph}" fill="var(--text)" opacity=".07"/></g>`;
   el.innerHTML = `<svg viewBox="0 0 ${f.W} ${f.H}" role="img">${s}${hov}</svg><div class="tip"></div>`;
   wireHover(el, f, n, xAt, o.tip || (i => `<b>${esc(o.labels[i])}</b>${fmt(o.values[i])}`), (i, g) => { const r = g.querySelector(".hb"); r.setAttribute("x", f.l + bw * i); r.setAttribute("width", bw); });
+  wireZoom(el, f, n, xAt, o._off || 0);
 }
 
 /* линии: o = {labels, series:[{name,color,values,dash,area}], markers:[{i,text}], tip?} */
 function lineChart(el, o) {
+  { const z = zoomIdx(el, o.labels.length); if (z) o = zoomLine(o, z[0], z[1]); }
   const f = chartFrame(el, o.h), n = o.labels.length;
   if (!n) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
   const pw = f.W - f.l - f.r, ph = f.H - f.t - f.b;
@@ -108,6 +130,7 @@ function lineChart(el, o) {
     const l = g.querySelector(".hl"); l.setAttribute("x1", xAt(i)); l.setAttribute("x2", xAt(i));
     g.querySelectorAll(".hc").forEach((c, k) => { const v = o.series[k].values[i]; if (v == null) c.style.display = "none"; else { c.style.display = ""; c.setAttribute("cx", xAt(i)); c.setAttribute("cy", yAt(v)); } });
   });
+  wireZoom(el, f, n, xAt, o._off || 0);
 }
 function spark(values, color = "var(--blue)") {
   const v = values.map(x => x == null ? null : x), nn = v.filter(x => x != null);

@@ -105,14 +105,17 @@ function vOverview() {
   const freshHtml = fresh.length ? panel(`${icon("zap")} Свежие релизы`, `<div class="scroll"><table><thead><tr><th>Релиз</th><th>Опубликован</th><th>Скачали</th></tr></thead><tbody>${fresh.map(f => `<tr><td>${repoLink(f.repo)} <span class="mut">${esc(f.tag)}</span></td><td>${ago(f.t)}</td><td><b>${fmt(f.dl)}</b></td></tr>`).join("")}</tbody></table></div><p class="mut small" style="margin:8px 0 0">Это точное число скачиваний с момента публикации релиза.</p>`) : "";
   const lastL = lastDownloads(names), shownL = V.ov.feedAll ? lastL : lastL.slice(0, 8);
   const feedHtml = panel(`${icon("clock")} Последние скачивания`, lastTable(shownL) + (lastL.length > 8 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="feedmore">${V.ov.feedAll ? "Свернуть" : "Показать все (" + lastL.length + ")"}</button></div>` : "") + FEED_NOTE, `<button class="btn sm" data-act="feedrefresh">${icon("refresh")} Обновить</button>`);
-  const chart = panel("Скачивания по дням", `<div id="ovchart" class="chart"></div><div class="legend"><span><i style="background:var(--blue)"></i>будни</span><span><i style="background:var(--c7)"></i>выходные</span><span><i style="background:var(--green)"></i>лучший день</span><span>~ данные неполные</span></div>`, seg("ovrange", [[14, "14"], [30, "30"], [60, "60"]], V.ov.range));
+  const chart = panel("Скачивания по дням", `<div id="ovchart" class="chart"></div><div class="legend"><span><i style="background:var(--blue)"></i>будни</span><span><i style="background:var(--c7)"></i>выходные</span><span><i style="background:var(--green)"></i>лучший день</span><span>~ данные неполные</span><span class="mut zhint">выделите участок мышью, чтобы увеличить</span></div>`, seg("ovrange", [[14, "14"], [30, "30"], [60, "60"]], V.ov.range));
   const rows = matrix(names, Math.min(Math.max(days, 2), V.ov.range));
   const showCols = names.length <= 12 ? names : [];
-  const table = panel("Таблица по дням", `<div class="scroll"><table><thead><tr><th>День</th>${showCols.map(r => `<th title="${esc(r)}">${esc(rname(r))}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(fDayFull(r.date))}${r.j === 0 ? ' <span class="badge">сегодня</span>' : ""}</td>${showCols.map(n => `<td>${r.per[n] ? (r.per[n].ap ? "~" : "") + fmt(r.per[n].v) : '<span class="mut">—</span>'}</td>`).join("")}<td><b>${r.tot == null ? "—" : (r.ap ? "~" : "") + fmt(r.tot)}</b></td></tr>`).join("")}</tbody></table></div>`,
+  const mxc = {}; showCols.forEach(n => mxc[n] = Math.max(1, ...rows.map(r => r.per[n] ? r.per[n].v : 0))); const mxt = Math.max(1, ...rows.map(r => r.tot || 0));
+  const heat = (val, mx) => val > 0 ? `background:color-mix(in srgb,var(--blue) ${Math.round(6 + 44 * val / mx)}%,transparent)` : "";
+  const tRows = V.ov.tAll ? rows : rows.slice(0, 14);
+  const table = panel("Таблица по дням", `<div class="scroll ${V.ov.tAll ? "tlong" : ""}"><table class="heatt"><thead><tr><th>День</th>${showCols.map(r => `<th title="${esc(r)}">${esc(rname(r))}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${tRows.map(r => `<tr><td>${esc(fDayFull(r.date))}${r.j === 0 ? ' <span class="badge">сегодня</span>' : ""}</td>${showCols.map(n => `<td style="${r.per[n] ? heat(r.per[n].v, mxc[n]) : ""}">${r.per[n] ? (r.per[n].ap ? "~" : "") + fmt(r.per[n].v) : '<span class="mut">—</span>'}</td>`).join("")}<td style="${heat(r.tot || 0, mxt)}"><b>${r.tot == null ? "—" : (r.ap ? "~" : "") + fmt(r.tot)}</b></td></tr>`).join("")}</tbody></table></div>${rows.length > 14 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="tmore">${V.ov.tAll ? "Свернуть до 14 дней" : "Показать ещё " + (rows.length - 14) + " дн."}</button><span class="mut small">Чем ярче ячейка, тем больше скачиваний (отдельно по каждому столбцу)</span></div>` : ""}`,
     `<button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel со ссылками</button> <button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
   const pair = (a, b) => a && b ? `<div class="cols2">${a}${b}</div>` : (a || b);
-  return oldBotBanner() + problemBanner(listRepos()) + bento + goalsMini() + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
+  return oldBotBanner() + problemBanner(listRepos()) + bento + goalsMini() + hourlyPanel() + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
 }
 
 
@@ -151,6 +154,7 @@ function insightsHtml(names) {
 }
 
 function aOverview() {
+  hourlyDraw();
   const nm = activeRepos(); flashNew(dayTotal(nm, 0) || 0); setTimeout(maybeConfetti, 700);
   const names = activeRepos(); if (!names.length) return;
   const days = daysAvailable(names), n = Math.min(V.ov.range, Math.max(days, 2));
@@ -304,12 +308,21 @@ function playAnim() {
     el.textContent = "0" + suf; requestAnimationFrame(step);
   });
 }
+function updStrip() {
+  const el = $("#gstrip"); if (!el) return;
+  const g = S.data && goalsGet().find(x => x.type === "day"); if (!g) { el.style.display = "none"; return; }
+  const o = goalDay(g); el.style.display = ""; el.classList.toggle("done", o.done);
+  el.firstChild.style.width = Math.min(100, o.pct).toFixed(1) + "%";
+  el.title = `Цель дня: ${fmt(o.today)} из ${fmt(g.target)} (${Math.floor(o.pct)}%)`;
+}
+function logoDrop() { const l = $(".logo"); if (!l) return; l.classList.remove("drop"); void l.offsetWidth; l.classList.add("drop"); }
+window.addEventListener("scroll", () => { const t = $(".top"); if (t) t.classList.toggle("scrolled", window.scrollY > 8); }, { passive: true });
 function flashNew(today) {
   const key = S.list + "|" + dayDate(0).toDateString(), prev = S.flash && S.flash.k === key ? S.flash.v : null;
   S.flash = { k: key, v: today };
   if (prev == null || !(today > prev)) return;
   const b = $("#bigtoday"); if (!b) return;
-  b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+  b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); logoDrop();
   b.insertAdjacentHTML("beforeend", `<em class="plus">+${fmt(today - prev)}</em>`);
 }
 function confetti(host) {
@@ -674,7 +687,7 @@ function render() {
   const v = VIEWS[S.tab] || VIEWS.overview;
   app.innerHTML = v[0]() + (S.data ? `<div class="foot">${S.liveAt ? `Числа взяты с GitHub ${esc(ago(S.liveAt))}` : `Последний замер робота ${esc(ago(S.ref))} · ${esc(fTime(S.ref))}`}${S.liveLimited ? " · лимит GitHub исчерпан, добавьте токен в «Настройках»" : ""}</div>` : "");
   if (v[1]) v[1]();
-  playAnim();
+  playAnim(); updStrip();
   window.scrollTo(0, sy);
 }
 function startAnim() { document.body.classList.add("anim"); clearTimeout(S.animT); S.animT = setTimeout(() => document.body.classList.remove("anim"), 1600); }
@@ -978,3 +991,21 @@ A.goalrm = el => { if (!confirm("Удалить цель?")) return; goalsSet(go
 
 A.rview = el => { V.rp.view = el.dataset.v; LS.set("rs.rview", V.rp.view); render(); };
 V.rp.view = LS.get("rs.rview") || "tiles";
+
+A.tmore = () => { V.ov.tAll = !V.ov.tAll; render(); };
+
+/* ===== почасовой график: сегодня и вчера ===== */
+function hourly(names, j) {
+  const m0 = midnight(j), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0); }, 0), base = at(m0), out = [];
+  for (let h = 0; h <= 24; h++) { const t = m0 + h * 3600; out.push(j === 0 && t > S.nowS + 60 ? null : Math.max(0, at(Math.min(t, j === 0 ? S.nowS : t)) - base)); }
+  if (j === 0) { const hn = Math.floor((S.nowS - m0) / 3600); if (hn < 24 && out[hn + 1] == null) out[hn + 1] = null; }
+  return out;
+}
+function hourlyPanel() { return panel(`${icon("clock")} Сегодня и вчера по часам`, `<div id="hrchart" class="chart"></div><div class="legend"><span><i style="background:var(--blue)"></i>сегодня</span><span><i style="background:var(--mut)"></i>вчера</span><span class="mut">накоплено к этому часу · наведите, чтобы увидеть «за час»</span></div>`); }
+function hourlyDraw() {
+  const el = $("#hrchart"); if (!el) return;
+  const names = activeRepos(), td = hourly(names, 0), yd = hourly(names, 1), labels = td.map((_, h) => String(h).padStart(2, "0") + ":00");
+  const tip = i => { const dt = i && td[i] != null && td[i - 1] != null ? td[i] - td[i - 1] : null, dy = i && yd[i] != null && yd[i - 1] != null ? yd[i] - yd[i - 1] : null;
+    return `<b>к ${labels[i]}</b><div><i style="background:var(--blue)"></i>сегодня: <b style="display:inline">${td[i] == null ? "—" : fmt(td[i])}</b>${dt != null ? ` <span class="mut">(за час +${fmt(dt)})</span>` : ""}</div><div><i style="background:var(--mut)"></i>вчера: <b style="display:inline">${yd[i] == null ? "—" : fmt(yd[i])}</b>${dy != null ? ` <span class="mut">(за час +${fmt(dy)})</span>` : ""}</div>${td[i] != null && yd[i] != null ? `<div class="${td[i] >= yd[i] ? "up" : "dn"}" style="margin-top:4px">${td[i] >= yd[i] ? "▲ +" : "▼ "}${fmt(td[i] - yd[i])} к вчера</div>` : ""}`; };
+  Charts.mount(el, () => lineChart(el, { labels, h: 230, series: [{ name: "вчера", color: "var(--mut)", values: yd, dash: true }, { name: "сегодня", color: "var(--blue)", values: td, area: true }], tip }));
+}

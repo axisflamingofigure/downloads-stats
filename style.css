@@ -241,3 +241,36 @@ body.compact .bento{grid-auto-rows:122px;gap:8px}body.compact .bx{padding:12px 1
 @media(max-width:900px){.bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:132px}.b-hero,.b-chart{grid-column:span 2}.b-ring{grid-row:span 2}.b-hero .big{font-size:56px}}
 @media(max-width:420px){.bx{padding:13px 14px}.bx .mid{font-size:24px}.bx .mid.nm{font-size:19px}.rng svg{width:128px;height:128px}.rng b{font-size:24px}}
 .gtop .rng{margin:0}
+
+/* увеличение, почасовой график, тепловая таблица */
+.chart{position:relative}
+.chart svg{cursor:crosshair;user-select:none}
+.zsel{fill:color-mix(in srgb,var(--blue) 18%,transparent);stroke:var(--blue);stroke-width:1}
+.zreset{position:absolute;top:2px;right:4px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;z-index:2}.zreset:hover{border-color:var(--blue)}
+.tip .up{color:var(--green);font-weight:700}.tip .dn{color:var(--red);font-weight:700}
+.heatt td{transition:background .2s}
+.scroll.tlong{max-height:560px;overflow:auto}
+.scroll.tlong thead th{z-index:1;box-shadow:0 1px 0 var(--line)}
+@media(hover:none){.zhint{display:none}}
+
+/* шапка: стекло, группа кнопок, полоска цели, логотип */
+.top{background:color-mix(in srgb,var(--bg) 62%,transparent);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);transition:box-shadow .25s}
+.top-in{transition:padding .25s}
+.top.scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.top.scrolled .top-in{padding-top:3px;padding-bottom:3px}
+.top.scrolled .logo{transform:scale(.88)}
+.logo{transition:transform .25s}
+.tgroup{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--card) 70%,transparent);padding:2px}
+.tgroup .iconbtn{border:0;background:none;width:34px;height:34px;border-radius:9px}
+.tgroup .iconbtn:hover{background:var(--card2)}
+.tgroup .iconbtn+.iconbtn{position:relative}.tgroup .iconbtn+.iconbtn::before{content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:1px;background:var(--line)}
+.gstrip{position:absolute;left:0;right:0;bottom:-1px;height:3px;background:transparent;pointer-events:auto}
+.gstrip i{display:block;height:100%;background:linear-gradient(90deg,#ffd27a,var(--blue));box-shadow:0 0 12px color-mix(in srgb,var(--blue) 60%,transparent);border-radius:0 3px 3px 0;transition:width .8s cubic-bezier(.2,.7,.2,1)}
+.gstrip.done i{background:var(--green);box-shadow:0 0 14px color-mix(in srgb,var(--green) 70%,transparent)}
+.top{position:sticky}
+.logo svg{overflow:visible}
+.logo.drop .la{animation:ldrop .9s cubic-bezier(.3,.6,.3,1)}
+@keyframes ldrop{0%{transform:none}35%{transform:translateY(5px);opacity:.2}36%{transform:translateY(-7px);opacity:0}100%{transform:none;opacity:1}}
+.logo:hover .la{animation:ldrop .9s cubic-bezier(.3,.6,.3,1)}
+@media(max-width:820px){.top{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--bg) 94%,transparent)}.tgroup .iconbtn{width:32px;height:32px}}
+@media(max-width:480px){#codelink{display:none!important}.tgroup .iconbtn:nth-child(2)::before{display:none}}
