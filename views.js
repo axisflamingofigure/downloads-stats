@@ -115,7 +115,7 @@ function vOverview() {
     `<button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel со ссылками</button> <button class="btn sm" data-act="csv">${icon("download")} CSV</button>`);
   const wd = panel("В какие дни недели скачивают чаще", `<div id="wdchart" class="chart"></div>`);
   const pair = (a, b) => a && b ? `<div class="cols2">${a}${b}</div>` : (a || b);
-  return oldBotBanner() + problemBanner(listRepos()) + bento + goalsMini() + hourlyPanel() + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
+  return oldBotBanner() + problemBanner(listRepos()) + bento + goalsMini() + hourlyPanel() + fileHoursPanel(names) + `<div class="cols2">${pinnedPanel(names)}${feedHtml}${freshHtml}</div>` + pair(chart, wd) + table;
 }
 
 
@@ -281,7 +281,7 @@ function bentoHtml(names, today, yest, avg7, tot, apx, leader) {
   let ringTile;
   if (go) ringTile = `<a class="bx b-ring ${go.done ? "done" : ""}" href="#/goals" id="ringtile"><h4>ЦЕЛЬ ДНЯ${dg.repo !== "*" ? " · " + esc(rname(dg.repo)) : ""}</h4><div class="rng">${ringSvg(go.pct / 100, 150, go.done)}<div><b data-count="${Math.floor(go.pct)}" data-suf="%">${Math.floor(go.pct)}%</b><span>${fmt(go.today)} из ${fmt(dg.target)}</span></div></div><div class="sub">${go.done ? `<b style="color:var(--green)">Цель дня выполнена</b>` : go.proj != null ? "прогноз к вечеру ≈ " + fmt(go.proj) : "осталось " + fmt(go.rem)}</div></a>`;
   else ringTile = `<a class="bx b-ring" href="#/goals"><h4>ЦЕЛЬ ДНЯ</h4><div class="rng">${ringSvg(0)}<div><b>—</b><span>не задана</span></div></div><div class="sub">${S.ro ? "" : "Нажмите, чтобы задать"}</div></a>`;
-  const el = S.nowS - midnight(0), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0); }, 0);
+  const el = S.nowS - midnight(0), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length ? valueAt(s, t)[0] : 0); }, 0);
   const dd1 = today - (at(midnight(1) + el) - at(midnight(1)));
   const ago2 = Math.max(0, Math.round((Date.now() / 1000 - upd) / 60));
   return `<div class="bento">
@@ -933,7 +933,7 @@ function goalDay(g) {
   const names = goalNames(g), today = dayTotal(names, 0) || 0, avg = avgDays(names, 1, 7) || 0, pct = today / g.target * 100;
   const o = { names, today, avg, pct, done: today >= g.target, rem: Math.max(0, g.target - today), day: true };
   // прогноз к концу дня: какую долю суток набирали в это же время за прошлые 7 дней
-  const el = S.nowS - midnight(0), at = (r, t) => { const s = rec(r).s; return s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0; };
+  const el = S.nowS - midnight(0), at = (r, t) => { const s = rec(r).s; return s.length ? valueAt(s, t)[0] : 0; };
   let part = 0, whole = 0;
   for (let j = 1; j <= 7; j++) { for (const r of names) { part += at(r, midnight(j) + el) - at(r, midnight(j)); whole += at(r, midnight(j - 1)) - at(r, midnight(j)); } }
   const share = whole > 0 ? part / whole : 0;
@@ -1018,7 +1018,7 @@ A.tmore = () => { V.ov.tAll = !V.ov.tAll; render(); };
 
 /* ===== почасовой график: сегодня и вчера ===== */
 function hourly(names, j) {
-  const m0 = midnight(j), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length && t >= s[0][0] ? valueAt(s, t)[0] : 0); }, 0), base = at(m0), out = [];
+  const m0 = midnight(j), at = t => names.reduce((a, r) => { const s = rec(r).s; return a + (s.length ? valueAt(s, t)[0] : 0); }, 0), base = at(m0), out = [];
   for (let h = 0; h <= 24; h++) { const t = m0 + h * 3600; out.push(j === 0 && t > S.nowS + 60 ? null : Math.max(0, at(Math.min(t, j === 0 ? S.nowS : t)) - base)); }
   if (j === 0) { const hn = Math.floor((S.nowS - m0) / 3600); if (hn < 24 && out[hn + 1] == null) out[hn + 1] = null; }
   return out;
@@ -1031,3 +1031,36 @@ function hourlyDraw() {
     return `<b>к ${labels[i]}</b><div><i style="background:var(--blue)"></i>сегодня: <b style="display:inline">${td[i] == null ? "—" : fmt(td[i])}</b>${dt != null ? ` <span class="mut">(за час +${fmt(dt)})</span>` : ""}</div><div><i style="background:var(--mut)"></i>вчера: <b style="display:inline">${yd[i] == null ? "—" : fmt(yd[i])}</b>${dy != null ? ` <span class="mut">(за час +${fmt(dy)})</span>` : ""}</div>${td[i] != null && yd[i] != null ? `<div class="${td[i] >= yd[i] ? "up" : "dn"}" style="margin-top:4px">${td[i] >= yd[i] ? "▲ +" : "▼ "}${fmt(td[i] - yd[i])} к вчера</div>` : ""}`; };
   Charts.mount(el, () => lineChart(el, { labels, h: 230, series: [{ name: "вчера", color: "var(--mut)", values: yd, dash: true }, { name: "сегодня", color: "var(--blue)", values: td, area: true }], tip }));
 }
+
+
+/* ===== скачивания по файлам по часам (под спойлером) ===== */
+V.fh = V.fh || { open: false, j: 0 };
+function fhRows(names, j) {
+  const t0 = midnight(j), t1 = j === 0 ? Infinity : midnight(j - 1), rows = {};
+  let any = false;
+  for (const r of names) {
+    const fh = (rec(r) || {}).fh; if (!fh) continue; any = true;
+    for (const k in fh) {
+      const ts = +k; if (ts < t0 || ts >= t1) continue;
+      const h = new Date(ts * 1000).getHours();
+      for (const tag in fh[k]) for (const n in fh[k][tag]) {
+        const row = rows[r] || (rows[r] = { r, files: {}, h: new Array(24).fill(0), tot: 0 });
+        row.h[h] += fh[k][tag][n]; row.tot += fh[k][tag][n]; row.files[n] = (row.files[n] || 0) + fh[k][tag][n];
+      }
+    }
+  }
+  return { any, list: Object.values(rows).sort((a, b) => b.tot - a.tot) };
+}
+function fileHoursPanel(names) {
+  const o = V.fh, d = fhRows(names, o.j), mx = Math.max(1, ...d.list.flatMap(x => x.h)), hs = [...Array(24).keys()];
+  const days = [0, 1, 2, 3, 4, 5, 6].map(j => `<option value="${j}" ${j === o.j ? "selected" : ""}>${j === 0 ? "Сегодня" : j === 1 ? "Вчера" : esc(fDayFull(dayDate(j)))}</option>`).join("");
+  const colTot = hs.map(h => d.list.reduce((a, x) => a + x.h[h], 0)), all = colTot.reduce((a, b) => a + b, 0);
+  const cell = v => v ? `<td style="background:color-mix(in srgb,var(--blue) ${Math.round(12 + 60 * v / mx)}%,transparent)"><b>${fmt(v)}</b></td>` : `<td class="mut">·</td>`;
+  let body;
+  if (!d.any) body = `<p class="mut small" style="margin:6px 0 0">Данные появятся после обновления робота (файл <b>collect.py</b>): с этого момента он записывает, сколько скачали каждый репозиторий в каждый час. Старую историю по часам восстановить нельзя.</p>`;
+  else if (!d.list.length) body = `<p class="mut small" style="margin:6px 0 0">За этот день скачиваний по файлам не записано.</p>`;
+  else body = `<div class="scroll fhw"><table class="fht"><thead><tr><th class="fhn">Репозиторий</th>${hs.map(h => `<th>${String(h).padStart(2, "0")}</th>`).join("")}<th>Всего</th></tr></thead><tbody>${d.list.map(x => `<tr><td class="fhn" title="${esc(x.r + "\n" + Object.entries(x.files).sort((a, b) => b[1] - a[1]).map(([n, c]) => n + ": " + c).join("\n"))}"><b>${esc(x.r)}</b><span class="mut small">${(() => { const f = Object.entries(x.files).sort((a, b) => b[1] - a[1]); return esc(f.slice(0, 2).map(([n, c]) => n + " " + c).join(", ") + (f.length > 2 ? " и ещё " + (f.length - 2) : "")); })()}</span></td>${x.h.map(cell).join("")}<td><b>${fmt(x.tot)}</b></td></tr>`).join("")}</tbody><tfoot><tr><td class="fhn"><b>Все репозитории</b></td>${colTot.map(v => `<td>${v ? fmt(v) : ""}</td>`).join("")}<td><b>${fmt(all)}</b></td></tr></tfoot></table></div><p class="mut small" style="margin:8px 0 0">Час — по времени замера робота (раз в 10 минут), поэтому скачивания на стыке часов иногда попадают в следующий час. Под названием — самые скачиваемые файлы за день, наведите на название, чтобы увидеть все файлы.</p>`;
+  return `<details class="panel fhp" ${o.open ? "open" : ""} id="fhp"><summary class="ph"><h2>${icon("clock")} Репозитории по часам</h2><span class="mut small">сколько скачали каждый репозиторий в каждый час</span><span class="sp"></span>${o.open ? `<select data-ch="fhday" onclick="event.stopPropagation()">${days}</select>` : `<span class="mut small">развернуть ▾</span>`}</summary>${o.open ? body : ""}</details>`;
+}
+document.addEventListener("toggle", e => { if (e.target && e.target.id === "fhp") { const was = V.fh.open; V.fh.open = e.target.open; if (was !== V.fh.open) render(); } }, true);
+document.addEventListener("change", e => { if (e.target && e.target.dataset && e.target.dataset.ch === "fhday") { V.fh.j = +e.target.value; render(); } });

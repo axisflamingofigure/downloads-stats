@@ -356,3 +356,18 @@ body.compact .bento{grid-auto-rows:122px;gap:8px}body.compact .bx{padding:12px 1
 :root[data-skin=hacker]{--ring1:#b6ffcf}:root[data-skin=future]{--ring1:#b44dff}:root[data-skin=modern]{--ring1:#a5a5ff}
 @media(min-width:1100px){.brand>span:last-child{min-width:0;overflow:hidden}.brand b,.brand small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:root[data-skin=hacker] .brand b{font-size:12.5px}}
 @media(min-width:1100px){.top .brand{padding:2px 2px 10px;gap:9px}.top .brand b{font-size:13px!important;letter-spacing:-.1px}:root[data-skin=hacker] .top .brand b{font-size:11.5px!important}}
+
+/* файлы по часам */
+details.fhp>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;margin:0}
+details.fhp>summary::-webkit-details-marker{display:none}
+details.fhp[open]>summary{margin-bottom:10px}
+details.fhp select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:5px 8px;font:inherit;font-size:12.5px}
+.fhw{max-height:460px;overflow:auto}
+.fht{border-collapse:separate;border-spacing:0;font-size:12px}
+.fht th,.fht td{padding:4px 5px!important;text-align:center;min-width:26px;white-space:nowrap}
+.fht th{position:sticky;top:0;background:var(--card);z-index:1;color:var(--mut);font-weight:600}
+.fht .fhn{position:sticky;left:0;background:var(--card);text-align:left;min-width:170px;max-width:230px;z-index:2;overflow:hidden;text-overflow:ellipsis}
+.fht th.fhn{z-index:3}
+.fht .fhn b{display:block;overflow:hidden;text-overflow:ellipsis}.fht .fhn span{display:block;font-size:11px}
+.fht td.mut{opacity:.35}
+.fht tfoot td{border-top:1px solid var(--line);color:var(--mut);position:sticky;bottom:0;background:var(--card)}

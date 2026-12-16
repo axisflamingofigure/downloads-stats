@@ -27,6 +27,7 @@ KEEP_FINE = 7 * 86400         # все замеры хранятся 7 суто�
 KEEP_HOURLY = 120 * 86400     # почасовые точки хранятся 120 суток, дальше по одной в сутки
 FILE_GAP = 20 * 3600          # данные по файлам снимаем не чаще раза в ~сутки
 FILE_MAX = 1000               # максимум снимков по файлам на репозиторий
+FH_KEEP = 14 * 86400         # сколько хранить почасовые скачивания по файлам
 GONE_KEEP = 7 * 86400         # сколько помнить счётчики пропавших файлов (на случай сбоя GitHub)
 ITER = 200000
 PLAIN = os.path.join("data", "history.json")
@@ -224,11 +225,18 @@ def advance(rec, total, cur, assets, now):
             cc.setdefault(tag, {})[name] = bump(raw_prev.get(tag, {}).get(name), cnt, cc.get(tag, {}).get(name))
     else:
         tot = base
+        fh = rec.setdefault("fh", {})
+        hk = str(now // 3600 * 3600)
         for tag, name, i, cnt in assets:
             p = prev.get(i)
             d = cnt if p is None else max(0, cnt - p)
             tot += d
             cc.setdefault(tag, {})[name] = cc.get(tag, {}).get(name, 0) + d
+            if d > 0:                      # почасовые скачивания по каждому файлу (по времени замера)
+                b = fh.setdefault(hk, {}).setdefault(tag, {})
+                b[name] = b.get(name, 0) + d
+        for k in [k for k in fh if int(k) < now - FH_KEEP]:
+            del fh[k]
     present = {i: cnt for _, _, i, cnt in assets}
     mem, gone = dict(prev or {}), rec.get("ag") or {}
     for i in list(mem):
