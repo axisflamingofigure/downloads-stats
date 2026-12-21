@@ -211,8 +211,26 @@ function vRepos() {
   const mgmt = `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="newlist">${icon("plus")} Новый список</button><button class="btn sm" data-act="renlist" ${cur === "*" ? "disabled" : ""}>${icon("pencil")} Переименовать</button><button class="btn sm danger" data-act="dellist" ${cur === "*" || names.length < 2 ? "disabled" : ""}>${icon("trash")} Удалить список</button></div>`;
   const add = `<div class="field"><label for="addtxt">Добавить репозитории в «${esc(cur === "*" ? names[0] : cur)}»</label><textarea id="addtxt" placeholder="по одному в строке:&#10;владелец/репозиторий&#10;https://github.com/владелец/репозиторий&#10;user: логин  (все репозитории пользователя)"></textarea></div><div class="row"><button class="btn primary" data-act="addrepos">${icon("plus")} Добавить</button>${S.token ? "" : `<span class="mut small">Без токена сайт покажет текст для ручной вставки. Токен вводится один раз в «Настройках».</span>`}</div>`;
   return (S.ro ? panel("Списки", chips) : panel("Списки", chips + mgmt) + panel("Добавить", add)) +
-    panel("Репозитории", `<div class="toolbar"><div class="seg vsw"><button class="${V.rp.view === "table" ? "" : "on"}" data-act="rview" data-v="tiles">Плитки</button><button class="${V.rp.view === "table" ? "on" : ""}" data-act="rview" data-v="table">Таблица</button></div><button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel</button><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Название открывает статистику на tooomm.github.io, иконка с диаграммой — карточку на этом сайте, звёздочка закрепляет. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`);
+    panel("Репозитории", `<div class="toolbar"><div class="seg vsw"><button class="${V.rp.view === "table" ? "" : "on"}" data-act="rview" data-v="tiles">Плитки</button><button class="${V.rp.view === "table" ? "on" : ""}" data-act="rview" data-v="table">Таблица</button></div><button class="btn sm" data-act="xlsx" title="Excel со ссылками на все релизы и на статистику">${icon("download")} Excel</button><input type="search" data-in="rq" placeholder="Поиск среди добавленных" value="${esc(V.rp.q)}" style="flex:1;min-width:180px"></div><div id="rtable">${repoTableHtml()}</div><p class="mut small" style="margin:10px 0 0">Название открывает статистику на tooomm.github.io, иконка с диаграммой — карточку на этом сайте, звёздочка закрепляет. Крестик убирает репозиторий из списка, накопленная история сохраняется в архиве.</p>`) + archivePanel();
 }
+function archiveRows() {
+  const arc = S.data.archive || {};
+  return Object.keys(arc).filter(r => !S.data.repos[r] && arc[r].s && arc[r].s.length).map(r => {
+    const s = arc[r].s; return { r, total: s[s.length - 1][1], first: s[0][0], last: s[s.length - 1][0], grow: s[s.length - 1][1] - s[0][1] };
+  }).sort((a, b) => b.last - a.last);
+}
+function archivePanel() {
+  const rows = archiveRows(); if (!rows.length) return "";
+  const back = r => S.ro ? "" : `<button class="btn sm" data-act="restore" data-r="${esc(r)}" title="Вернуть в список «${esc(curList() === "*" ? listNames()[0] : curList())}»">${icon("plus")} Вернуть</button>`;
+  return panel(`${icon("folder")} Архив <span class="mut" style="font-weight:500">${rows.length}</span>`, `<div class="scroll"><table><thead><tr><th style="text-align:left">Репозиторий</th><th>Всего</th><th>Прирост за время учёта</th><th style="text-align:left">История</th><th></th></tr></thead><tbody>${rows.map(o => `<tr><td class="name"><a href="#" data-act="rcard" data-r="${esc(o.r)}" style="color:var(--text);font-weight:600" title="Открыть статистику">${esc(o.r)}</a> ${cardLink(o.r)} ${ghLink(o.r)}</td><td><b>${fmt(o.total)}</b></td><td>${o.grow > 0 ? "+" + fmt(o.grow) : "0"}</td><td class="mut small" style="text-align:left">${esc(fTs(o.first))} — ${esc(fTs(o.last))}</td><td>${back(o.r)}</td></tr>`).join("")}</tbody></table></div><p class="mut small" style="margin:10px 0 0">Сюда попадают репозитории, убранные из списков или удалённые с GitHub. Их история хранится без срока, а нажатие на название открывает статистику. «Вернуть» снова добавляет репозиторий в список, и учёт продолжится с того же места. Удалить навсегда можно в «Настройках».</p>`);
+}
+A.restore = async el => {
+  const r = el.dataset.r, names = listNames(), cfg = ensureCfg(), target = curList() === "*" ? names[0] : curList();
+  const c = cfg[target] || (cfg[target] = { users: [], repos: [], skip: [] });
+  c.skip = c.skip.filter(x => lc(x) !== lc(r));
+  if (!c.repos.some(x => lc(x) === lc(r))) c.repos.push(r);
+  await persist(`«${r}» возвращён в «${target}». История продолжится после ближайшего замера.`);
+};
 A.sort = el => { const k = el.dataset.k; if (V.rp.k === k) V.rp.dir *= -1; else { V.rp.k = k; V.rp.dir = k === "r" ? 1 : -1; } $("#rtable").innerHTML = repoTableHtml(); };
 A.pick = el => { S.list = el.dataset.v; LS.set("rs.list", S.list); render(); };
 A.scope = el => { S.scope = el.dataset.r; closeModal(); if (el.dataset.go) { if (S.tab === "analytics") render(); else location.hash = "#/analytics"; } else if (S.tab === "analytics") render(); };
@@ -826,22 +844,24 @@ function repoCardHtml(r) {
       return `<tr><td class="name" style="text-align:left;padding-left:14px"><a href="https://github.com/${esc(r)}/releases/download/${encodeURIComponent(x.tag)}/${encodeURIComponent(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td><b>${fmt(x.files[n])}</b></td><td class="mut small" style="text-align:left">${up ? "обновлён " + esc(fTime(up)) : "время обновления неизвестно"}</td><td class="mut small" style="text-align:left">${lastT ? "скачивали ≈ " + esc(fTime(lastT)) : "—"}</td></tr>`;
     }).join("") : `<tr><td colspan="4" class="mut small" style="padding-left:14px">В релизе нет файлов</td></tr>`);
   }).join("");
-  return `<div class="row" style="align-items:center;margin-bottom:4px"><h3 style="margin:0;font-size:18px">${pinBtn(r)}${esc(r)}</h3>${ghLink(r)}<span class="sp"></span><button class="btn sm" data-act="close">${icon("x")}</button></div>
+  const arch = !S.data.repos[r];
+  return `<div class="row" style="align-items:center;margin-bottom:4px"><h3 style="margin:0;font-size:18px">${pinBtn(r)}${esc(r)}</h3>${ghLink(r)}${arch ? ' <span class="badge">в архиве · учёт остановлен ' + esc(fTs(R.s[R.s.length - 1][0])) + '</span>' : ""}<span class="sp"></span><button class="btn sm" data-act="close">${icon("x")}</button></div>
   ${p ? `<div class="badge" style="margin:6px 0;color:var(--red);border-color:var(--red)">${icon("x")} ${esc(p.text)} · с ${esc(p.since)}</div>` : ""}
-  <div class="metrics" style="margin:10px 0"><div class="metric"><span>Всего</span><b>${fmt(totalOf(r))}</b></div><div class="metric"><span>Сегодня</span><b>${t ? fmt(t.v) : "—"}</b></div><div class="metric"><span>Вчера</span><b>${y ? fmt(y.v) : "—"}</b></div><div class="metric"><span>В день за 7 дней</span><b>${fmt1(avg)}</b></div></div>
+  ${arch ? `<div class="metrics" style="margin:10px 0"><div class="metric"><span>Всего</span><b>${fmt(R.s[R.s.length - 1][1])}</b></div><div class="metric"><span>За время учёта</span><b>+${fmt(Math.max(0, R.s[R.s.length - 1][1] - R.s[0][1]))}</b></div><div class="metric"><span>Учёт начат</span><b style="font-size:16px">${esc(fTs(R.s[0][0]))}</b></div><div class="metric"><span>Остановлен</span><b style="font-size:16px">${esc(fTs(R.s[R.s.length - 1][0]))}</b></div></div>` : `<div class="metrics" style="margin:10px 0"><div class="metric"><span>Всего</span><b>${fmt(totalOf(r))}</b></div><div class="metric"><span>Сегодня</span><b>${t ? fmt(t.v) : "—"}</b></div><div class="metric"><span>Вчера</span><b>${y ? fmt(y.v) : "—"}</b></div><div class="metric"><span>В день за 7 дней</span><b>${fmt1(avg)}</b></div></div>`}
   <p class="small" style="margin:6px 0"><b>Последнее скачивание:</b> ${ld && ld.t ? esc(whenStr(ld.t)) + ` <span class="mut">(${esc(ago(ld.t))})</span>` : "<span class='mut'>пока не зафиксировано</span>"}</p>
   <div id="rcchart" class="chart" style="min-height:150px"></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Файл</th><th>Скачали</th><th style="text-align:left">Файл обновлён</th><th style="text-align:left">Последнее скачивание</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="mut">В релизах пока нет файлов</td></tr>`}</tbody></table></div>
   ${rels.length > 4 ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="rcall">${V.rc.all ? "Свернуть" : "Показать все релизы (" + rels.length + ")"}</button></div>` : ""}
   <p class="mut small" style="margin:10px 0 0">Время обновления файла берётся у GitHub и точное. Время скачивания приблизительное, до суток: GitHub не сообщает, когда именно качали файл. «Скачали» не обнуляется, если файл заменили.</p>
-  <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn" data-act="scope" data-r="${esc(r)}" data-go="1">${icon("chart")} Открыть в аналитике</button></div>`;
+  ${arch ? "" : `<div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn" data-act="scope" data-r="${esc(r)}" data-go="1">${icon("chart")} Открыть в аналитике</button></div>`}`;
 }
 function repoCardOpen(r) {
   V.rc.r = r; modal(repoCardHtml(r));
   const m = $("#modal"); if (m && m.firstChild) m.firstChild.style.cssText = "max-width:820px;width:100%;max-height:90vh;overflow:auto";
   const el = $("#rcchart"); if (!el) return;
   const vals = [], labels = [], ds = [];
-  for (let j = 29; j >= 0; j--) { const d = dd(r, j); vals.push(d ? d.v : null); ds.push(dayDate(j)); labels.push(fDay(dayDate(j))); }
+  const R = rec(r), o = R && !S.data.repos[r] && R.s.length ? dayIndexOf(R.s[R.s.length - 1][0]) : 0;   // архив: 30 дней до остановки учёта
+  for (let j = o + 29; j >= o; j--) { const d = dd(r, j); vals.push(d ? d.v : null); ds.push(dayDate(j)); labels.push(fDay(dayDate(j))); }
   Charts.mount(el, () => barChart(el, { labels, values: vals, h: 150, tip: i => `<b>${esc(fDayFull(ds[i]))}</b>${vals[i] == null ? "нет данных" : fmt(vals[i]) + " скачиваний"}` }));
 }
 A.rcard = (el, e) => { if (e) e.preventDefault(); repoCardOpen(el.dataset.r); };

@@ -136,6 +136,8 @@ const hasActive = t => t.split(/\r?\n/).some(l => l.split("#")[0].trim());
 /* ===== загрузка ===== */
 async function fetchText(path) {
   const urls = [], site = detectSite();
+  // история лежит в отдельной ветке data (файл в корне ветки); до переноса — в main/data/
+  if (site && /^data\/history\./.test(path)) urls.push(`https://raw.githubusercontent.com/${site}/data/${path.slice(5)}?t=${Date.now()}`);
   if (site) urls.push(`https://raw.githubusercontent.com/${site}/main/${path}?t=${Date.now()}`);
   urls.push(`${path}?t=${Date.now()}`);
   for (const u of urls) {
@@ -190,11 +192,14 @@ async function gh(path, opt = {}) {
 async function saveFile(path, text, msg) {
   const repo = detectSite();
   if (!repo || !S.token) throw new Error("no-token");
+  let branch = null;
+  if (/^data\/history\./.test(path)) { const b = await gh(`/repos/${repo}/branches/data`); if (b.ok) { branch = "data"; path = path.slice(5); } }
   for (let i = 0; i < 3; i++) {
-    let sha; const g = await gh(`/repos/${repo}/contents/${path}`);
+    let sha; const g = await gh(`/repos/${repo}/contents/${path}${branch ? "?ref=" + branch : ""}`);
     if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error(`GitHub ${g.status}`);
     const body = { message: msg, content: b64e(new TextEncoder().encode(text)) };
     if (sha) body.sha = sha;
+    if (branch) body.branch = branch;
     const p = await gh(`/repos/${repo}/contents/${path}`, { method: "PUT", body: JSON.stringify(body) });
     if (p.ok) return true;
     if (p.status === 409 || p.status === 422) continue;
@@ -244,7 +249,7 @@ function listRepos(name) {
 /* репозитории выбранного списка, по которым уже есть данные */
 function activeRepos() { return listRepos().filter(r => S.data.repos[r]); }
 function pendingRepos() { return listRepos().filter(r => !S.data.repos[r]); }
-const rec = n => S.data.repos[n];
+const rec = n => S.data.repos[n] || (S.data.archive || {})[n];   // архивные тоже открываются в карточке
 /* режим «только просмотр» (?ro=1) и закреплённые репозитории (в этом браузере) */
 S.ro = /[?&]ro=1(&|$)/.test(location.search);
 const pinsGet = () => { try { return JSON.parse(LS.get("rs.pins") || "[]"); } catch (e) { return []; } };
